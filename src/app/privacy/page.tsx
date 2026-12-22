@@ -11,6 +11,7 @@ export default async function Privacy() {
       <p className="note">Draft. Review this before real people use the site.</p>
       <h2>What we keep</h2>
       <p>Your email, the name you choose, the challenges you join, your proof and the decisions made about it. For payments we keep Stripe&apos;s references and a fingerprint of the card, never the card number.</p>
+      <p>When you ask for a sign in code we keep a scrambled copy of your internet address for about a day, to stop people requesting too many.</p>
       <h2>Who sees your proof</h2>
       <p>You, the creator, our team, and up to three participants if your proof needs a second look. Those participants don&apos;t see your name. Keep faces and private details out of your photos.</p>
       <p>Photos are re-saved when you send them, which removes location and camera details. They&apos;re deleted {RULES.photoRetentionDays} days after your result is final.</p>

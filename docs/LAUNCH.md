@@ -29,6 +29,8 @@ You can run free, points only challenges while this is happening.
 
 Leave `DEMO` empty. It shows sign in codes on screen, so anyone could sign in as anyone.
 
+Sign in codes are limited to 5 an hour per email and 30 an hour per internet connection. The second limit trusts the `x-forwarded-for` header. Vercel sets it safely. On any other host, make sure the proxy replaces that header instead of passing on what the visitor sent.
+
 4. Deploy. Migrations run during the build. `/api/health` should say `{"ok":true}`.
 5. Run one short challenge with friends from start to finish.
 

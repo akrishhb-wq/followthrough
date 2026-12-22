@@ -69,6 +69,18 @@ test("a creator can't publish a weight loss challenge, and can publish a safe on
   await expect(page.getByRole("heading", { name: "Read before bed" })).toBeVisible();
 });
 
+test("asking for too many sign in codes says when to try again @phone", async ({ page }) => {
+  await page.goto("/login");
+  await page.getByLabel("Email").fill(`many-${Date.now()}@example.com`);
+  for (let i = 0; i < 5; i++) {
+    await page.getByRole("button", { name: "Email me a code" }).click();
+    await expect(page.getByText(/your code is/)).toBeVisible();
+    await page.getByRole("button", { name: "Use another email" }).click();
+  }
+  await page.getByRole("button", { name: "Email me a code" }).click();
+  await expect(page.locator("main [role=alert]")).toHaveText(/^Too many codes requested\. Try again in \d+ minutes\.$/);
+});
+
 test("private pages and jobs stay private", async ({ page, request }) => {
   await page.goto("/today");
   await expect(page).toHaveURL(/\/login\?next=%2Ftoday/);

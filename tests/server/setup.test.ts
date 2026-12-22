@@ -27,10 +27,23 @@ describe("sign in", () => {
     for (let i = 0; i < 5; i++) await expect(verifyCode(w.ctx, "a@example.com", wrong)).rejects.toThrow(/isn't right/);
     await expect(verifyCode(w.ctx, "a@example.com", code)).rejects.toThrow(/expired/);
   });
-  it("limits how many codes one address can request", async () => {
+  it("limits codes per email and says when to try again", async () => {
     const w = await world();
-    for (let i = 0; i < 5; i++) await requestCode(w.ctx, "a@example.com", "1.1.1.1");
-    await expect(requestCode(w.ctx, "a@example.com", "2.2.2.2")).rejects.toThrow(/Too many/);
+    await requestCode(w.ctx, "a@example.com", "1.1.1.1");
+    w.at("2027-01-31T00:20:00Z");
+    for (let i = 0; i < 4; i++) await requestCode(w.ctx, "a@example.com", `1.1.1.${i}`);
+    await expect(requestCode(w.ctx, " A@example.com", "2.2.2.2")).rejects.toThrow("Too many codes requested. Try again in 40 minutes.");
+    expect(w.mail).toHaveLength(5);
+    await requestCode(w.ctx, "b@example.com", "1.1.1.1");
+    w.at("2027-01-31T01:00:00Z");
+    await requestCode(w.ctx, "a@example.com", "2.2.2.2");
+    await expect(requestCode(w.ctx, "a@example.com", "2.2.2.2")).rejects.toThrow("in 20 minutes.");
+  });
+  it("limits codes per internet connection, however many addresses it has", async () => {
+    const w = await world();
+    for (let i = 0; i < 30; i++) await requestCode(w.ctx, `p${i}@example.com`, `2001:db8:1:2::${i.toString(16)}`);
+    await expect(requestCode(w.ctx, "late@example.com", "2001:db8:1:2:ffff::1")).rejects.toThrow(/Too many/);
+    await requestCode(w.ctx, "late@example.com", "2001:db8:1:3::1");
   });
 });
 

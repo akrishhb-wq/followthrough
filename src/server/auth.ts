@@ -1,5 +1,6 @@
 import { createHash, createHmac, randomBytes, randomInt, timingSafeEqual } from "node:crypto";
-import { and, count, desc, eq, gt, isNull, lt, sql } from "drizzle-orm";
+import { and, desc, eq, gt, isNull, lt, sql } from "drizzle-orm";
+import { networkOf } from "@/lib/network";
 import { HOUR } from "@/lib/time";
 import type { Ctx } from "./context";
 import { need } from "./errors";
@@ -8,6 +9,9 @@ import { loginCodes, sessions, users, type User } from "./schema";
 const CODE_MINUTES = 10;
 const SESSION_DAYS = 30;
 const MAX_ATTEMPTS = 5;
+/** In any hour. */
+const CODES_PER_EMAIL = 5;
+const CODES_PER_ADDRESS = 30;
 
 const hash = (value: string) => createHash("sha256").update(value).digest("hex");
 const codeHash = (ctx: Ctx, email: string, code: string) => createHmac("sha256", ctx.env.secret).update(`${email}:${code}`).digest("hex");
@@ -19,19 +23,34 @@ export async function requestCode(ctx: Ctx, rawEmail: string, ip: string): Promi
   const email = cleanEmail(rawEmail);
   need(/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) && email.length <= 254, "Enter a valid email address.");
   const now = ctx.now();
-  const since = new Date(now.getTime() - HOUR);
-  const ipHash = hash(`${ctx.env.secret}:${ip}`);
-  const [[byEmail], [byIp]] = await Promise.all([
-    ctx.db.select({ n: count() }).from(loginCodes).where(and(eq(loginCodes.email, email), gt(loginCodes.createdAt, since))),
-    ctx.db.select({ n: count() }).from(loginCodes).where(and(eq(loginCodes.ipHash, ipHash), gt(loginCodes.createdAt, since))),
-  ]);
-  need(byEmail!.n < 5 && byIp!.n < 30, "Too many codes requested. Try again in an hour.");
+  const ipHash = hash(`${ctx.env.secret}:${networkOf(ip)}`);
   const code = String(randomInt(0, 1_000_000)).padStart(6, "0");
-  const [row] = await ctx.db
-    .insert(loginCodes)
-    .values({ email, ipHash, codeHash: codeHash(ctx, email, code), expiresAt: new Date(now.getTime() + CODE_MINUTES * 60_000), createdAt: now })
-    .returning({ id: loginCodes.id });
-  await ctx.mail({ to: email, subject: `${code} is your Followthrough code`, text: `Your sign in code is ${code}. It works for ${CODE_MINUTES} minutes.\n\nIf you didn't ask for this, ignore it.`, key: `login:${row!.id}` });
+  const id = await ctx.db.transaction(async (tx) => {
+    // Requests for the same email or address wait their turn here, so ones sent together can't all pass the count.
+    // Always email first, then address: a fixed order can't deadlock.
+    await tx.execute(sql`select pg_advisory_xact_lock(1, hashtext(${email}))`);
+    await tx.execute(sql`select pg_advisory_xact_lock(2, hashtext(${ipHash}))`);
+    const waits = [];
+    for (const [match, limit] of [[eq(loginCodes.email, email), CODES_PER_EMAIL], [eq(loginCodes.ipHash, ipHash), CODES_PER_ADDRESS]] as const) {
+      // The oldest request that still fills the limit. Once it's an hour old, there's room again.
+      const [blocking] = await tx
+        .select({ at: loginCodes.createdAt })
+        .from(loginCodes)
+        .where(and(match, gt(loginCodes.createdAt, new Date(now.getTime() - HOUR))))
+        .orderBy(desc(loginCodes.createdAt))
+        .offset(limit - 1)
+        .limit(1);
+      if (blocking) waits.push(blocking.at.getTime() + HOUR - now.getTime());
+    }
+    const minutes = Math.ceil(Math.max(0, ...waits) / 60_000);
+    need(!waits.length, `Too many codes requested. Try again in ${minutes} ${minutes === 1 ? "minute" : "minutes"}.`);
+    const [row] = await tx
+      .insert(loginCodes)
+      .values({ email, ipHash, codeHash: codeHash(ctx, email, code), expiresAt: new Date(now.getTime() + CODE_MINUTES * 60_000), createdAt: now })
+      .returning({ id: loginCodes.id });
+    return row!.id;
+  });
+  await ctx.mail({ to: email, subject: `${code} is your Followthrough code`, text: `Your sign in code is ${code}. It works for ${CODE_MINUTES} minutes.\n\nIf you didn't ask for this, ignore it.`, key: `login:${id}` });
   return ctx.env.demo ? code : null;
 }
 

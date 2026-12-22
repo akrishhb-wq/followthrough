@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { eq, sql } from "drizzle-orm";
+import { requestCode } from "@/server/auth";
 import { photoFor, submitProof } from "@/server/checkins";
 import { openDb } from "@/server/db";
 import { confirmPayment, join } from "@/server/enrolments";
@@ -12,6 +13,15 @@ const url = process.env.TEST_DATABASE_URL;
 
 /** The other suites use the embedded database, which handles one query at a time. This one uses a real server. */
 describe.skipIf(!url)("on a real Postgres server", () => {
+  it("keeps sign in code limits when requests arrive together", async () => {
+    const db = await openDb(url);
+    await db.execute(sql`truncate users, login_codes, challenges, audit_log cascade`);
+    const w = await world({ db });
+    const ok = async (tries: Promise<unknown>[]) => (await Promise.allSettled(tries)).filter((t) => t.status === "fulfilled").length;
+    expect(await ok(Array.from({ length: 12 }, (_, i) => requestCode(w.ctx, "a@example.com", `1.1.1.${i}`)))).toBe(5);
+    expect(await ok(Array.from({ length: 40 }, (_, i) => requestCode(w.ctx, `p${i}@example.com`, "2.2.2.2")))).toBe(30);
+    expect(w.mail).toHaveLength(35);
+  });
   it("runs a challenge correctly when requests arrive together", async () => {
     const db = await openDb(url);
     await db.execute(sql`truncate users, login_codes, challenges, audit_log cascade`);
