@@ -17,6 +17,10 @@ export function Camera({ enrolmentId, taskId, day, codeWord, guide }: { enrolmen
     stream.current = null;
     setLive(false);
   };
+  // Runs once the video element exists, however long the page takes to draw it.
+  useEffect(() => {
+    if (live && video.current) video.current.srcObject = stream.current;
+  }, [live]);
   useEffect(() => () => stream.current?.getTracks().forEach((track) => track.stop()), []);
   useEffect(() => () => void (shot && URL.revokeObjectURL(shot.url)), [shot]);
 
@@ -26,9 +30,6 @@ export function Camera({ enrolmentId, taskId, day, codeWord, guide }: { enrolmen
     try {
       stream.current = await navigator.mediaDevices.getUserMedia({ video: { facingMode: { ideal: "environment" }, width: { ideal: 1280 } }, audio: false });
       setLive(true);
-      requestAnimationFrame(() => {
-        if (video.current) video.current.srcObject = stream.current;
-      });
     } catch {
       setError("The camera didn't open. Allow camera access for this site in your browser settings, then try again.");
     }
