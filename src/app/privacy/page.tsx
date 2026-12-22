@@ -1,0 +1,27 @@
+import { RULES } from "@/lib/rules";
+import { ctx } from "@/server/session";
+
+export const metadata = { title: "Privacy" };
+
+export default async function Privacy() {
+  const { env } = await ctx();
+  return (
+    <main className="narrow prose">
+      <h1>Privacy</h1>
+      <p className="note">Draft. Review this before real people use the site.</p>
+      <h2>What we keep</h2>
+      <p>Your email, the name you choose, the challenges you join, your proof and the decisions made about it. For payments we keep Stripe&apos;s references and a fingerprint of the card, never the card number.</p>
+      <h2>Who sees your proof</h2>
+      <p>You, the creator, our team, and up to three participants if your proof needs a second look. Those participants don&apos;t see your name. Keep faces and private details out of your photos.</p>
+      <p>Photos are re-saved when you send them, which removes location and camera details. They&apos;re deleted {RULES.photoRetentionDays} days after your result is final.</p>
+      <h2>Automatic checks</h2>
+      <p>{env.anthropicKey ? "Your proof and that day's code words are sent to Anthropic, whose Claude model says whether they match the task. We don't send your name or email. Anthropic may keep requests for up to 30 days for safety." : "Automatic checks are off right now, so people review every proof."} A person makes every decision to reject.</p>
+      <h2>Other people in your challenge</h2>
+      <p>They see your name, streak and points. A finisher card is public only if you make one, and you can take it down.</p>
+      <h2>Companies we use</h2>
+      <p>Stripe for payments, Resend for email, Anthropic for proof checks, and our hosting and database providers. We don&apos;t sell your data or use tracking cookies. The one cookie we set keeps you signed in.</p>
+      <h2>Your choices</h2>
+      <p>You can ask for a copy of your data or ask us to delete it{env.supportEmail ? <> at <a href={`mailto:${env.supportEmail}`}>{env.supportEmail}</a></> : ""}. We may need to keep payment records by law.</p>
+    </main>
+  );
+}

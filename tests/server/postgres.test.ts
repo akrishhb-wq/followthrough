@@ -1,0 +1,47 @@
+import { describe, expect, it } from "vitest";
+import { eq, sql } from "drizzle-orm";
+import { photoFor, submitProof } from "@/server/checkins";
+import { openDb } from "@/server/db";
+import { confirmPayment, join } from "@/server/enrolments";
+import { adminQueue, decideAudit } from "@/server/appeals";
+import { enrolments, ledger } from "@/server/schema";
+import { settleDue } from "@/server/settlement";
+import { picture, world } from "./helpers";
+
+const url = process.env.TEST_DATABASE_URL;
+
+/** The other suites use the embedded database, which handles one query at a time. This one uses a real server. */
+describe.skipIf(!url)("on a real Postgres server", () => {
+  it("runs a challenge correctly when requests arrive together", async () => {
+    const db = await openDb(url);
+    await db.execute(sql`truncate users, login_codes, challenges, audit_log cascade`);
+    const w = await world({ db });
+    const c = await w.challenge({ tasks: [{ title: "Read", proof: "photo", guide: "Show the book" }] });
+    const ann = await w.person("Ann");
+    const { enrolment, checkoutUrl } = await join(w.ctx, ann, { challengeId: c.id, acceptedRules: true, adult: true });
+    const paid = (await w.ctx.payments!.paid(new URL(checkoutUrl!).searchParams.get("session")!))!;
+    await Promise.all(Array.from({ length: 5 }, () => confirmPayment(w.ctx, paid)));
+    expect(await db.select().from(ledger)).toHaveLength(1);
+
+    w.ctx.judge = async () => ({ approve: true, confidence: 0.95, reason: "Open book" });
+    const taskId = await w.taskOf(c);
+    for (let day = 1; day <= 7; day++) {
+      w.day(day);
+      const photo = await picture(day);
+      const tries = await Promise.allSettled([1, 2, 3].map(() => submitProof(w.ctx, ann, { enrolmentId: enrolment.id, taskId, day, photo })));
+      const saved = tries.filter((t) => t.status === "fulfilled");
+      expect(saved).toHaveLength(1);
+      expect((await photoFor(w.ctx, ann, saved[0]!.value.id))!.length).toBeGreaterThan(1000);
+    }
+
+    w.day(11);
+    await settleDue(w.ctx);
+    for (const audit of (await adminQueue(w.ctx, w.admin)).audits) await decideAudit(w.ctx, w.admin, audit.id, true, "");
+    await Promise.all([settleDue(w.ctx), settleDue(w.ctx)]);
+    expect((await db.select().from(enrolments).where(eq(enrolments.id, enrolment.id)))[0]!.outcome).toBe("finished");
+    const rows = await db.select().from(ledger);
+    expect(rows.map((r) => `${r.kind} ${r.amountCents} ${r.status}`).sort()).toEqual(["cash_back 2000 done", "creator_payout 1520 done", "sale 4000 done"]);
+    // Each movement always uses the same key, so Stripe treats a repeat as the same request.
+    expect(new Set(w.moves.map((m) => m.key)).size).toBe(2);
+  });
+});

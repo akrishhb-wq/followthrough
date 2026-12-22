@@ -1,0 +1,12 @@
+node_modules
+.next
+.data
+.env
+.env.*
+!.env.example
+next-env.d.ts
+*.tsbuildinfo
+test-results
+playwright-report
+.DS_Store
+.vercel

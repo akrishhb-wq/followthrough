@@ -1,0 +1,92 @@
+import { expect, test, type Page } from "@playwright/test";
+
+async function signIn(page: Page, email: string, name?: string) {
+  await page.goto("/login");
+  await page.getByLabel("Email").fill(email);
+  await page.getByRole("button", { name: "Email me a code" }).click();
+  const code = await page.getByText(/your code is/).locator("strong").innerText();
+  await page.getByLabel("Code").fill(code);
+  await page.getByRole("button", { name: "Sign in" }).click();
+  if (name) {
+    await page.getByLabel("Name").fill(name);
+    await page.getByRole("button", { name: "Continue" }).click();
+  }
+  await expect(page.getByRole("button", { name: "Sign out" })).toBeVisible();
+  await expect(page).not.toHaveURL(/login|welcome/);
+}
+
+test("a new person pays, joins and can leave with a refund", async ({ page }) => {
+  await signIn(page, `new-${Date.now()}@example.com`, "Alex");
+  await page.goto("/");
+  await page.getByRole("link", { name: "One focused hour" }).click();
+  await page.getByLabel(/I've read this/).check();
+  await page.getByLabel(/18 or over/).check();
+  await page.getByRole("button", { name: /Pay \$25 and join/ }).click();
+  await expect(page).toHaveURL(/\/e\//);
+  await expect(page.getByText(/^Starts/)).toBeVisible();
+  page.on("dialog", (d) => d.accept());
+  await page.getByRole("button", { name: "Leave this challenge" }).click();
+  await expect(page.getByText(/\$25 was sent back/)).toBeVisible();
+});
+
+test("daily proof goes from camera to creator approval", async ({ page, browser }) => {
+  await signIn(page, "sam@example.com");
+  await page.getByRole("link", { name: "Read 20 pages a day" }).click();
+  await expect(page.locator(".code")).toHaveText(/^\w+ \w+$/);
+  await page.getByRole("button", { name: "Open camera" }).click();
+  await expect.poll(() => page.locator("video").evaluate((v: HTMLVideoElement) => v.videoWidth)).toBeGreaterThan(0);
+  await page.getByRole("button", { name: "Take photo" }).click();
+  await page.getByRole("button", { name: "Send proof" }).click();
+  await expect(page.getByText(/^Sent\./)).toBeVisible();
+
+  const other = await browser.newContext();
+  const creator = await other.newPage();
+  await signIn(creator, "maya@example.com");
+  await creator.goto("/creator");
+  await creator.getByRole("link", { name: "Read 20 pages a day" }).click();
+  const item = creator.locator("li", { hasText: "Sam, day 11" });
+  await expect.poll(() => item.getByAltText("Proof photo").evaluate((i: HTMLImageElement) => i.naturalWidth)).toBeGreaterThan(0);
+  await item.getByRole("button", { name: "Approve" }).click();
+  await expect(item).toHaveCount(0);
+  await other.close();
+
+  await page.reload();
+  await expect(page.getByText(/Done for today/)).toBeVisible();
+});
+
+test("a creator can't publish a weight loss challenge, and can publish a safe one", async ({ page }) => {
+  page.on("dialog", (d) => d.accept());
+  await signIn(page, "theo@example.com");
+  await page.goto("/creator/new");
+  await page.getByLabel("Title").fill("Lose 5kg by reading");
+  await page.getByLabel("Something else for finishers").fill("A thank you call");
+  await page.getByRole("button", { name: "Publish challenge" }).click();
+  await expect(page.locator("main [role=alert]")).toContainText("can't be about losing weight");
+  await expect(page.getByLabel("Something else for finishers")).toHaveValue("A thank you call");
+  await page.getByLabel("Title").fill("Read before bed");
+  await page.getByRole("button", { name: "Publish challenge" }).click();
+  await expect(page).toHaveURL(/\/creator\/[0-9a-f-]{36}$/);
+  await expect(page.getByRole("heading", { name: "Read before bed" })).toBeVisible();
+});
+
+test("private pages and jobs stay private", async ({ page, request }) => {
+  await page.goto("/today");
+  await expect(page).toHaveURL(/\/login\?next=%2Ftoday/);
+  expect((await request.get("/api/cron")).status()).toBe(401);
+  expect((await request.get("/api/photo/anything")).status()).toBe(404);
+  expect((await request.get("/api/cron", { headers: { authorization: "Bearer e2e-cron" } })).status()).toBe(200);
+  await signIn(page, "priya@example.com");
+  expect((await page.goto("/admin"))?.status()).toBe(404);
+});
+
+test("pages fit the screen and log no errors @phone", async ({ page }) => {
+  const errors: string[] = [];
+  page.on("pageerror", (e) => errors.push(e.message));
+  page.on("console", (m) => m.type() === "error" && errors.push(m.text()));
+  await signIn(page, "maya@example.com");
+  for (const path of ["/", "/today", "/creator", "/creator/new", "/review", "/rules", "/terms", "/privacy"]) {
+    await page.goto(path);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth), path).toBeLessThanOrEqual(0);
+  }
+  expect(errors).toEqual([]);
+});

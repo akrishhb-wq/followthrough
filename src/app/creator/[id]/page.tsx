@@ -1,0 +1,127 @@
+import Link from "next/link";
+import { notFound } from "next/navigation";
+import { cancel, nudge, reviewAsCreator } from "@/app/actions";
+import { ActionForm } from "@/components/action-form";
+import { CopyLink } from "@/components/copy";
+import { Decide, Evidence } from "@/components/verdict";
+import { money, percent, plural, shortDate } from "@/lib/format";
+import { dashboard } from "@/server/dashboard";
+import { UserError } from "@/server/errors";
+import { ctx, requireUser } from "@/server/session";
+
+export const metadata = { title: "Dashboard" };
+
+export default async function Dashboard({ params }: PageProps<"/creator/[id]">) {
+  const { id } = await params;
+  const user = await requireUser(`/creator/${id}`);
+  const c = await ctx();
+  const d = await dashboard(c, user, id).catch((error: unknown) => {
+    if (error instanceof UserError) notFound();
+    throw error;
+  });
+  const { challenge, today } = d;
+  const started = today >= 1;
+  const over = today > challenge.lengthDays;
+  const open = challenge.status === "open";
+  const nudgeDue = open && [7, 21].find((day) => today >= day && today <= day + 1 && day < challenge.lengthDays && !d.nudges.some((n) => n.day >= day));
+
+  return (
+    <main className="stack wide">
+      <header className="stack">
+        <h1>{challenge.title}</h1>
+        <p className="soft">{challenge.status === "cancelled" ? "Cancelled. Everyone was refunded." : !started ? `Starts ${shortDate(challenge.startDate)}` : over ? (open ? "In review" : "Finished") : `Day ${today} of ${challenge.lengthDays}`}</p>
+        <div className="row">
+          <CopyLink url={`${c.env.appUrl}/c/${challenge.slug}`} label="Copy link for followers" />
+          <Link href={`/c/${challenge.slug}`}>See the public page</Link>
+        </div>
+      </header>
+
+      <dl className="figures">
+        <div><dt>Joined</dt><dd>{d.people.length}</dd></div>
+        <div><dt>{over ? "Finished" : "On track"}</dt><dd>{percent(over ? d.finished : d.onTrack, d.people.length)}</dd></div>
+        <div><dt>Most drop off on</dt><dd>{d.dropOffDay ? `Day ${d.dropOffDay}` : "–"}</dd></div>
+        <div><dt>Flagged proof</dt><dd>{d.flagged}</dd></div>
+      </dl>
+
+      {nudgeDue && <p className="note">It&apos;s day {nudgeDue}, when people tend to drift. Post a short video below to bring them back.</p>}
+
+      <div className="split">
+        <div className="stack" style={{ gap: 48 }}>
+          {started && d.people.length > 0 && (
+            <section className="stack">
+              <h2>Check ins each day</h2>
+              <div className="bars" role="img" aria-label={d.daily.filter((x) => x.checkedIn !== null).map((x) => `Day ${x.day}: ${x.checkedIn}`).join(", ")}>
+                {d.daily.map((x) => <i key={x.day} title={x.checkedIn === null ? `Day ${x.day}` : `Day ${x.day}: ${x.checkedIn} checked in`} className={x.checkedIn === null ? "none" : x.day === d.dropOffDay ? "drop" : undefined} style={{ height: `${((x.checkedIn ?? 0) / d.people.length) * 100}%` }} />)}
+              </div>
+              <p className="soft small">Full height is all {d.people.length}.{d.dropOffDay && ` Red marks day ${d.dropOffDay}, when most people fell out.`}</p>
+            </section>
+          )}
+
+          <section className="stack">
+            <h2>Proof waiting</h2>
+            {d.queue.length ? (
+              <ul className="list">
+                {d.queue.map((q) => (
+                  <li key={q.id} className="stack">
+                    <p><strong>{q.name}</strong>, day {q.day}: {q.task}. {q.route === "peers" && <span className="soft">Participants are checking this too.</span>}</p>
+                    {q.flags.map((f) => <p key={f} className="error">{f}</p>)}
+                    <Evidence {...q} />
+                    <Decide id={q.id} action={reviewAsCreator} field="reason" optional />
+                  </li>
+                ))}
+              </ul>
+            ) : <p className="note">Nothing waiting for you.</p>}
+          </section>
+
+          {d.people.length > 0 && (
+            <section className="stack">
+              <h2>People</h2>
+              <div className="scroll">
+                <table>
+                  <thead><tr><th>Name</th><th>Standing</th><th className="r">Days done</th><th className="r">Streak</th></tr></thead>
+                  <tbody>{d.people.slice(0, 100).map((p) => <tr key={p.enrolmentId}><td>{p.name}</td><td>{p.finished ? "Finished" : p.onTrack ? "On track" : "Dropped off"}</td><td className="r">{p.daysDone}</td><td className="r">{p.streak}</td></tr>)}</tbody>
+                </table>
+              </div>
+              {d.people.length > 100 && <p className="soft">Showing the top 100 of {d.people.length}.</p>}
+            </section>
+          )}
+        </div>
+
+        <aside className="stack" style={{ gap: 48 }}>
+          {challenge.priceCents > 0 && (
+            <section className="stack">
+              <h2>Money</h2>
+              <dl className="facts">
+                <div><dt>Sales</dt><dd>{money(d.money.salesCents)}</dd></div>
+                <div><dt>Platform fee</dt><dd>{money(d.money.feeCents)}</dd></div>
+                <div><dt>Cash back</dt><dd>{money(d.money.rewardCents)}{!over && " if everyone on track finishes"}</dd></div>
+                <div><dt>Your share</dt><dd>{money(d.money.salesCents - d.money.feeCents - d.money.rewardCents)}</dd></div>
+                <div><dt>Paid to you</dt><dd>{money(d.money.paidOutCents)}</dd></div>
+              </dl>
+            </section>
+          )}
+          {open && (
+            <section className="stack">
+              <h2>Message everyone</h2>
+              <ActionForm action={nudge} submit="Post" done="Posted. Everyone sees it on their challenge page.">
+                <input type="hidden" name="id" value={challenge.id} />
+                <label className="field">Message<textarea name="body" required maxLength={500} /></label>
+                <label className="field">Video link<input name="video" type="url" placeholder="https://" /><span className="hint">Optional</span></label>
+              </ActionForm>
+              {d.nudges.map((n) => <p key={n.id} className="small"><strong>{n.day < 1 ? "Before day 1" : `Day ${n.day}`}:</strong> {n.body}</p>)}
+            </section>
+          )}
+          {open && !over && (
+            <details>
+              <summary>Cancel this challenge</summary>
+              <div className="stack">
+                <p>{challenge.priceCents ? `This refunds ${plural(d.people.length, "person", "people")} in full and pays you nothing.` : "This ends it for everyone."}</p>
+                <ActionForm action={cancel} submit="Cancel challenge" plain confirm="Cancel for everyone? This can't be undone."><input type="hidden" name="id" value={challenge.id} /></ActionForm>
+              </div>
+            </details>
+          )}
+        </aside>
+      </div>
+    </main>
+  );
+}

@@ -1,0 +1,80 @@
+import { createHash, createHmac, randomBytes, randomInt, timingSafeEqual } from "node:crypto";
+import { and, count, desc, eq, gt, isNull, lt, sql } from "drizzle-orm";
+import { HOUR } from "@/lib/time";
+import type { Ctx } from "./context";
+import { need } from "./errors";
+import { loginCodes, sessions, users, type User } from "./schema";
+
+const CODE_MINUTES = 10;
+const SESSION_DAYS = 30;
+const MAX_ATTEMPTS = 5;
+
+const hash = (value: string) => createHash("sha256").update(value).digest("hex");
+const codeHash = (ctx: Ctx, email: string, code: string) => createHmac("sha256", ctx.env.secret).update(`${email}:${code}`).digest("hex");
+
+export const cleanEmail = (raw: string) => raw.trim().toLowerCase();
+
+/** Emails a six digit code. Returns it only in demo mode, where it's shown on screen. */
+export async function requestCode(ctx: Ctx, rawEmail: string, ip: string): Promise<string | null> {
+  const email = cleanEmail(rawEmail);
+  need(/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) && email.length <= 254, "Enter a valid email address.");
+  const now = ctx.now();
+  const since = new Date(now.getTime() - HOUR);
+  const ipHash = hash(`${ctx.env.secret}:${ip}`);
+  const [[byEmail], [byIp]] = await Promise.all([
+    ctx.db.select({ n: count() }).from(loginCodes).where(and(eq(loginCodes.email, email), gt(loginCodes.createdAt, since))),
+    ctx.db.select({ n: count() }).from(loginCodes).where(and(eq(loginCodes.ipHash, ipHash), gt(loginCodes.createdAt, since))),
+  ]);
+  need(byEmail!.n < 5 && byIp!.n < 30, "Too many codes requested. Try again in an hour.");
+  const code = String(randomInt(0, 1_000_000)).padStart(6, "0");
+  const [row] = await ctx.db
+    .insert(loginCodes)
+    .values({ email, ipHash, codeHash: codeHash(ctx, email, code), expiresAt: new Date(now.getTime() + CODE_MINUTES * 60_000), createdAt: now })
+    .returning({ id: loginCodes.id });
+  await ctx.mail({ to: email, subject: `${code} is your Followthrough code`, text: `Your sign in code is ${code}. It works for ${CODE_MINUTES} minutes.\n\nIf you didn't ask for this, ignore it.`, key: `login:${row!.id}` });
+  return ctx.env.demo ? code : null;
+}
+
+export async function verifyCode(ctx: Ctx, rawEmail: string, code: string): Promise<{ token: string; user: User; expiresAt: Date }> {
+  const email = cleanEmail(rawEmail);
+  const now = ctx.now();
+  const [latest] = await ctx.db.select().from(loginCodes).where(eq(loginCodes.email, email)).orderBy(desc(loginCodes.createdAt)).limit(1);
+  const stale = "That code has expired. Ask for a new one.";
+  need(latest && !latest.usedAt && latest.expiresAt > now, stale);
+  // Count the attempt before checking it, so parallel guesses can't slip past the limit.
+  const [counted] = await ctx.db
+    .update(loginCodes)
+    .set({ attempts: sql`${loginCodes.attempts} + 1` })
+    .where(and(eq(loginCodes.id, latest.id), lt(loginCodes.attempts, MAX_ATTEMPTS)))
+    .returning({ id: loginCodes.id });
+  need(counted, stale);
+  need(timingSafeEqual(Buffer.from(latest.codeHash, "hex"), Buffer.from(codeHash(ctx, email, code.trim()), "hex")), "That code isn't right. Check the email and try again.");
+  const [used] = await ctx.db
+    .update(loginCodes)
+    .set({ usedAt: now })
+    .where(and(eq(loginCodes.id, latest.id), isNull(loginCodes.usedAt)))
+    .returning({ id: loginCodes.id });
+  need(used, stale);
+  await ctx.db.insert(users).values({ email }).onConflictDoNothing();
+  const [user] = await ctx.db.select().from(users).where(eq(users.email, email));
+  const token = randomBytes(32).toString("base64url");
+  const expiresAt = new Date(now.getTime() + SESSION_DAYS * 24 * HOUR);
+  await ctx.db.insert(sessions).values({ tokenHash: hash(token), userId: user!.id, expiresAt });
+  return { token, user: user!, expiresAt };
+}
+
+export async function userForToken(ctx: Ctx, token: string | undefined): Promise<User | null> {
+  if (!token) return null;
+  const [row] = await ctx.db
+    .select({ user: users })
+    .from(sessions)
+    .innerJoin(users, eq(users.id, sessions.userId))
+    .where(and(eq(sessions.tokenHash, hash(token)), gt(sessions.expiresAt, ctx.now())));
+  return row?.user ?? null;
+}
+
+export async function endSession(ctx: Ctx, token: string): Promise<void> {
+  await ctx.db.delete(sessions).where(eq(sessions.tokenHash, hash(token)));
+}
+
+export const isAdmin = (ctx: Ctx, user: User) => ctx.env.adminEmails.includes(user.email);
