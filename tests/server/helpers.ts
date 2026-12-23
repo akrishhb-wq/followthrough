@@ -6,6 +6,7 @@ import type { Ctx } from "@/server/context";
 import { openDb, type Db } from "@/server/db";
 import { confirmPayment, join } from "@/server/enrolments";
 import { readEnv } from "@/server/env";
+import type { Mailer } from "@/server/mail";
 import { demoPayments, type Payments } from "@/server/payments";
 import { tasks, users, type Challenge, type User } from "@/server/schema";
 import { HOUR } from "@/lib/time";
@@ -15,7 +16,7 @@ export type Moves = { kind: "refund" | "transfer"; key: string; amountCents: num
 export async function world(options: { demo?: boolean; db?: Db } = {}) {
   let clock = new Date("2027-01-31T00:00:00Z").getTime(); // Sunday 11am in Sydney
   const moves: Moves = [];
-  const mail: { to: string; text: string }[] = [];
+  const mail: Parameters<Mailer>[0][] = [];
   let failing = false;
   const guard = () => {
     if (failing) throw new Error("Stripe is down");

@@ -5,6 +5,7 @@ import { photoFor, submitProof } from "@/server/checkins";
 import { openDb } from "@/server/db";
 import { confirmPayment, join } from "@/server/enrolments";
 import { adminQueue, decideAudit } from "@/server/appeals";
+import { sendReminders } from "@/server/reminders";
 import { enrolments, ledger } from "@/server/schema";
 import { settleDue } from "@/server/settlement";
 import { picture, world } from "./helpers";
@@ -21,6 +22,16 @@ describe.skipIf(!url)("on a real Postgres server", () => {
     expect(await ok(Array.from({ length: 12 }, (_, i) => requestCode(w.ctx, "a@example.com", `1.1.1.${i}`)))).toBe(5);
     expect(await ok(Array.from({ length: 40 }, (_, i) => requestCode(w.ctx, `p${i}@example.com`, "2.2.2.2")))).toBe(30);
     expect(w.mail).toHaveLength(35);
+  });
+  it("reminds each person once when two jobs run together", async () => {
+    const db = await openDb(url);
+    await db.execute(sql`truncate users, login_codes, challenges, audit_log cascade`);
+    const w = await world({ db });
+    const c = await w.challenge({ priceCents: 0, cashBackCents: 0 });
+    for (const name of ["Ann", "Bob", "Cat"]) await w.joinAs(await w.person(name), c);
+    w.at("2027-02-01T07:00:00Z");
+    await Promise.all([sendReminders(w.ctx), sendReminders(w.ctx), sendReminders(w.ctx)]);
+    expect(w.mail.map((m) => m.to).sort()).toEqual(["ann@example.com", "bob@example.com", "cat@example.com"]);
   });
   it("runs a challenge correctly when requests arrive together", async () => {
     const db = await openDb(url);

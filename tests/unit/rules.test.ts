@@ -3,7 +3,7 @@ import { codeWord, pickedForAudit } from "@/lib/codeword";
 import { feeCents, maxCashBack, pricingProblem, split } from "@/lib/money";
 import { progress, type CheckinLike } from "@/lib/progress";
 import { settleDecision } from "@/lib/settle";
-import { addDays, dayNumber, endsAt, HOUR, isDate, isTimeZone, startOfDay } from "@/lib/time";
+import { addDays, dayNumber, endsAt, HOUR, isDate, isTimeZone, localHour, startOfDay } from "@/lib/time";
 
 const done = (...days: number[]): CheckinLike[] => days.map((day) => ({ day, taskId: "t", status: "approved" }));
 const range = (from: number, to: number) => Array.from({ length: to - from + 1 }, (_, i) => from + i);
@@ -91,6 +91,10 @@ describe("money", () => {
 });
 
 describe("time", () => {
+  it("knows the hour somewhere else, including midnight and half hour zones", () => {
+    const at = new Date("2027-02-01T13:00:00Z");
+    expect([localHour(at, "Australia/Sydney"), localHour(at, "Asia/Kolkata"), localHour(at, "UTC")]).toEqual([0, 18, 13]);
+  });
   const sydney = "Australia/Sydney";
   it("uses the challenge's own midnight", () => {
     expect(dayNumber("2027-02-01", sydney, new Date("2027-01-31T12:59:59Z"))).toBe(0);

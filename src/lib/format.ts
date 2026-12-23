@@ -16,6 +16,11 @@ export function dateTime(at: Date, timeZone: string): string {
   return new Intl.DateTimeFormat("en-AU", { day: "numeric", month: "short", hour: "numeric", minute: "2-digit", timeZone }).format(at);
 }
 
+/** For emails, where the reader can't tell whose clock is meant. */
+export function deadline(at: Date, timeZone: string): string {
+  return new Intl.DateTimeFormat("en-AU", { weekday: "short", day: "numeric", month: "short", hour: "numeric", minute: "2-digit", timeZone, timeZoneName: "short" }).format(at);
+}
+
 export function plural(n: number, one: string, many = `${one}s`): string {
   return `${n.toLocaleString("en-AU")} ${n === 1 ? one : many}`;
 }

@@ -81,10 +81,25 @@ test("asking for too many sign in codes says when to try again @phone", async ({
   await expect(page.locator("main [role=alert]")).toHaveText(/^Too many codes requested\. Try again in \d+ minutes\.$/);
 });
 
+test("daily reminders can be turned off and on @phone", async ({ page }) => {
+  await signIn(page, "ruby@example.com");
+  await page.goto("/today");
+  await page.getByRole("button", { name: "Turn off reminders" }).click();
+  await expect(page.getByText("Daily reminders are off.")).toBeVisible();
+  await page.reload();
+  await page.getByRole("button", { name: "Turn on reminders" }).click();
+  await expect(page.getByText(/We'll email you at 6 pm/)).toBeVisible();
+  await page.goto("/stop/not-a-real-link");
+  await expect(page.getByText(/That link doesn't work/)).toBeVisible();
+});
+
 test("private pages and jobs stay private", async ({ page, request }) => {
   await page.goto("/today");
   await expect(page).toHaveURL(/\/login\?next=%2Ftoday/);
   expect((await request.get("/api/cron")).status()).toBe(401);
+  expect((await request.get("/api/cron/reminders")).status()).toBe(401);
+  expect((await request.get("/api/cron/reminders", { headers: { authorization: "Bearer e2e-cron" } })).status()).toBe(200);
+  expect((await request.post("/api/stop/not-a-real-link")).status()).toBe(404);
   expect((await request.get("/api/photo/anything")).status()).toBe(404);
   expect((await request.get("/api/cron", { headers: { authorization: "Bearer e2e-cron" } })).status()).toBe(200);
   await signIn(page, "priya@example.com");

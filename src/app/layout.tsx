@@ -4,6 +4,7 @@ import "./globals.css";
 import Link from "next/link";
 import { isAdmin } from "@/server/auth";
 import { ctx, currentUser } from "@/server/session";
+import { TimeZone } from "@/components/time-zone";
 import { signOut } from "./actions";
 
 // Every page depends on live data, and the script nonce has to be new each time.
@@ -49,6 +50,7 @@ export default async function Layout({ children }: { children: React.ReactNode }
             )}
           </nav>
         </div>
+        {user && <TimeZone saved={user.timeZone} />}
         {children}
         <footer>
           <div>

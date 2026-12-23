@@ -7,6 +7,7 @@ import { eq } from "drizzle-orm";
 import { appealProof, decideAppeal, decideAudit, requestRefund } from "@/server/appeals";
 import { endSession, requestCode, verifyCode } from "@/server/auth";
 import { cancelChallenge, createChallenge, postNudge } from "@/server/challenges";
+import { saveTimeZone, setReminders, stopByToken } from "@/server/reminders";
 import { creatorVerdict, peerVerdict, submitProof } from "@/server/checkins";
 import type { Ctx } from "@/server/context";
 import { join, leave, setShared } from "@/server/enrolments";
@@ -78,6 +79,25 @@ export async function saveName(form: FormData): Promise<ActionResult> {
     await c.db.update(users).set({ name }).where(eq(users.id, user.id));
   });
   if (result?.ok) redirect(safePath(text(form, "next")));
+  return result;
+}
+
+/** Runs quietly in the background, so there's nothing to redraw. */
+export async function rememberTimeZone(timeZone: string): Promise<void> {
+  await attempt(async () => {
+    const user = await currentUser();
+    if (user) await saveTimeZone(await ctx(), user, timeZone);
+  });
+}
+
+export const reminders = async (form: FormData) => asUser((c, user) => setReminders(c, user, text(form, "on") === "1"));
+
+/** Works without signing in. The link in the email is the proof. */
+export async function stopReminders(form: FormData): Promise<ActionResult> {
+  const result = await attempt(async () => {
+    need(await stopByToken(await ctx(), text(form, "token")), "That link doesn't work. Sign in to turn reminders off.");
+  });
+  if (result?.ok) revalidatePath("/", "layout");
   return result;
 }
 

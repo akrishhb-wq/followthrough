@@ -24,9 +24,10 @@ Open http://localhost:3000 and sign in as `sam@example.com` (in a challenge) or 
 2. Followers pay through Stripe Checkout, or join free challenges for points.
 3. Each day they take a photo in the app showing two code words that are new for each person and day, or write a short note.
 4. Claude checks the proof. It can approve, but it can't reject. Anything unclear goes to three participants outside the person's friend group, or to the creator.
-5. One miss in every seven days is fine.
-6. After a 72 hour review, cash back goes to the finisher's card and the rest goes to the creator.
-7. Appeals go to the platform, never the creator, because the creator pays the reward.
+5. If today's proof isn't in by 6 pm where they are, they get one reminder email. They can stop these from the email without signing in.
+6. One miss in every seven days is fine.
+7. After a 72 hour review, cash back goes to the finisher's card and the rest goes to the creator.
+8. Appeals go to the platform, never the creator, because the creator pays the reward.
 
 | Creator dashboard | On a phone |
 | --- | --- |
@@ -45,7 +46,7 @@ If people who drop out pay the people who finish, it looks like betting in Austr
 | Path | What's there |
 | --- | --- |
 | `src/lib` | Rules with no side effects: grace days, points, money, time zones, screening |
-| `src/server` | Sign in, challenges, proof, appeals, settlement, Stripe and Claude |
+| `src/server` | Sign in, challenges, proof, reminders, appeals, settlement, Stripe and Claude |
 | `src/app` | Pages, server actions and API routes (Next.js) |
 | `drizzle` | Database migrations |
 | `tests` | Unit, server and browser tests |

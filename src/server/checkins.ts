@@ -10,7 +10,7 @@ import { hashDistance, preparePhoto, SAME_PHOTO_BITS } from "./photos";
 import { isAdmin } from "./auth";
 import { auditLog, challenges, checkins, enrolments, reviews, tasks, users, type Checkin, type Enrolment, type User } from "./schema";
 
-const MAX_ATTEMPTS_PER_DAY = 3;
+export const MAX_ATTEMPTS_PER_DAY = 3;
 
 export const todaysCode = (ctx: Ctx, enrolmentId: string, day: number) => codeWord(ctx.env.secret, enrolmentId, day);
 

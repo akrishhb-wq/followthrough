@@ -15,6 +15,11 @@ export const users = pgTable("users", {
   name: text("name").notNull().default(""),
   stripeAccountId: text("stripe_account_id"),
   payoutsReady: boolean("payouts_ready").notNull().default(false),
+  /** From their browser. Empty until they first open a page. */
+  timeZone: text("time_zone"),
+  reminders: boolean("reminders").notNull().default(true),
+  /** The last date, where they are, that we emailed a reminder. */
+  remindedOn: date("reminded_on", { mode: "string" }),
   createdAt: createdAt(),
 });
 

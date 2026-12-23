@@ -13,6 +13,11 @@ export function localDate(at: Date, timeZone: string): string {
   }).format(at);
 }
 
+/** Hour of the day, 0 to 23, at `at` in `timeZone`. */
+export function localHour(at: Date, timeZone: string): number {
+  return Number(new Intl.DateTimeFormat("en-US", { timeZone, hour: "numeric", hourCycle: "h23" }).format(at));
+}
+
 const asUtc = (date: string) => Date.parse(`${date}T00:00:00Z`);
 
 export function addDays(date: string, days: number): string {

@@ -31,6 +31,10 @@ Leave `DEMO` empty. It shows sign in codes on screen, so anyone could sign in as
 
 Sign in codes are limited to 5 an hour per email and 30 an hour per internet connection. The second limit trusts the `x-forwarded-for` header. Vercel sets it safely. On any other host, make sure the proxy replaces that header instead of passing on what the visitor sent.
 
+Reminder emails need a job that runs every hour, and Vercel only allows that on a paid plan. On the free plan the deploy fails until you remove the `/api/cron/reminders` line from `vercel.json`. You can then have another scheduler open that address every hour with the header `Authorization: Bearer <CRON_SECRET>`, or go without reminders.
+
+Resend's free plan stops at 100 emails a day, sign in codes included. Move to a paid plan before you have about 50 people.
+
 4. Deploy. Migrations run during the build. `/api/health` should say `{"ok":true}`.
 5. Run one short challenge with friends from start to finish.
 
@@ -47,5 +51,6 @@ Sign in codes are limited to 5 an hour per email and 30 an hour per internet con
 ## While it's running
 
 - The daily job settles results and retries failed payments. It returns an error if any money didn't move, and `/admin` shows what's stuck.
+- The hourly job sends reminders from 6 pm in each person's time zone. Failed ones are tried again until 9 pm. It returns an error if any email failed.
 - Check `/admin` every day. Appeals and hand checks hold up payouts until you decide.
 - Watch the finish rate. The plan's target is 40 percent of paid participants.

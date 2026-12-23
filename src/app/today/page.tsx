@@ -1,4 +1,6 @@
 import Link from "next/link";
+import { reminders } from "@/app/actions";
+import { ActionForm } from "@/components/action-form";
 import { money, plural, shortDate } from "@/lib/format";
 import { myChallenges } from "@/server/enrolments";
 import { ctx, requireUser } from "@/server/session";
@@ -35,6 +37,14 @@ export default async function Today() {
     <main className="narrow stack" style={{ gap: 40 }}>
       <h1>Hi {user.name}</h1>
       {running.length ? list(running) : <p>You&apos;re not in a challenge yet. <Link href="/#open">See what&apos;s open</Link>.</p>}
+      {running.length > 0 && (
+        <section className="stack">
+          <p>{user.reminders ? "We'll email you at 6 pm if you still have proof to send." : "Daily reminders are off."}</p>
+          <ActionForm action={reminders} submit={user.reminders ? "Turn off reminders" : "Turn on reminders"} plain>
+            <input type="hidden" name="on" value={user.reminders ? "0" : "1"} />
+          </ActionForm>
+        </section>
+      )}
       {past.length > 0 && <section className="stack"><h2>Past challenges</h2>{list(past)}</section>}
     </main>
   );
