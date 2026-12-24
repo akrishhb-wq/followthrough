@@ -3,6 +3,7 @@ import { dayNumber } from "@/lib/time";
 import { isAdmin } from "./auth";
 import { appealDeadline } from "./checkins";
 import type { Ctx } from "./context";
+import { queueAppealDecided } from "./emails";
 import { mine } from "./enrolments";
 import { need } from "./errors";
 import { appeals, auditLog, challenges, checkins, enrolments, ledger, tasks, users, type User } from "./schema";
@@ -45,13 +46,15 @@ export async function decideAppeal(ctx: Ctx, admin: User, appealId: string, upho
   await ctx.db.transaction(async (tx) => {
     const [appeal] = await tx.update(appeals).set({ status: uphold ? "upheld" : "declined", decision: note.trim().slice(0, 1000), decidedAt: ctx.now() }).where(and(eq(appeals.id, appealId), eq(appeals.status, "open"))).returning();
     need(appeal, "This appeal has already been decided.");
+    const [about] = await tx.select({ enrolment: enrolments, challenge: challenges, day: checkins.day }).from(enrolments).innerJoin(challenges, eq(challenges.id, enrolments.challengeId)).leftJoin(checkins, eq(checkins.id, sql`${appeal.checkinId}`)).where(eq(enrolments.id, appeal.enrolmentId));
     if (uphold && appeal.kind === "checkin") {
       await tx.update(checkins).set({ status: "approved", route: "appeal", reason: "Approved on appeal.", decidedAt: ctx.now() }).where(eq(checkins.id, appeal.checkinId!));
     }
     if (uphold && appeal.kind === "refund") {
-      const [enrolment] = await tx.select().from(enrolments).where(eq(enrolments.id, appeal.enrolmentId));
-      need(await refundEnrolment(tx, enrolment!, ctx.now()), "This result is already final, so refund it in Stripe.");
+      need(await refundEnrolment(tx, about!.enrolment, ctx.now()), "This result is already final, so refund it in Stripe.");
     }
+    // If the challenge was called off while this waited, they already have their money back.
+    if (about!.enrolment.status === "active") await queueAppealDecided(ctx, tx, about!, { id: appeal.id, kind: appeal.kind, upheld: uphold, note, day: about!.day });
     await tx.insert(auditLog).values({ actorId: admin.id, action: `appeal.${uphold ? "upheld" : "declined"}`, subjectId: appealId, detail: { kind: appeal.kind, note: note.trim() } });
   });
   await runLedger(ctx);

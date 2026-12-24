@@ -1,16 +1,15 @@
 import { createHmac, timingSafeEqual } from "node:crypto";
 import { and, asc, eq, inArray, isNull, lt, lte, or } from "drizzle-orm";
-import { deadline } from "@/lib/format";
+import { deadline, oneLine } from "@/lib/format";
 import { addDays, dayNumber, isTimeZone, localDate, localHour, startOfDay } from "@/lib/time";
 import { MAX_ATTEMPTS_PER_DAY } from "./checkins";
 import type { Ctx } from "./context";
+import { JOB_MS } from "./emails";
 import { challenges, checkins, enrolments, tasks, users, type User } from "./schema";
 
 /** Reminders go out from 6 pm where the person is. Later hours are only for ones that failed or were missed. */
 const FROM_HOUR = 18;
 const UNTIL_HOUR = 21;
-/** Stop in time for the job's own limit. The next hour picks up anyone left. */
-const MAX_RUN_MS = 240_000;
 
 const mac = (ctx: Ctx, userId: string) => createHmac("sha256", ctx.env.secret).update(`stop-reminders:${userId}`).digest();
 export const stopToken = (ctx: Ctx, userId: string) => `${userId}.${mac(ctx, userId).toString("base64url")}`;
@@ -94,8 +93,6 @@ async function peopleDue(ctx: Ctx): Promise<Map<string, { user: User; zone: stri
   return people;
 }
 
-const oneLine = (value: string) => value.replace(/\s+/g, " ").trim();
-
 function compose(ctx: Ctx, user: User, zone: string, due: Due[]) {
   const token = stopToken(ctx, user.id);
   const blocks = due.map((d) =>
@@ -116,11 +113,11 @@ function compose(ctx: Ctx, user: User, zone: string, due: Due[]) {
 }
 
 /** The hourly job. One email a day at most, however many challenges someone is in. */
-export async function sendReminders(ctx: Ctx): Promise<{ sent: number; failed: number }> {
+export async function sendReminders(ctx: Ctx, stopAt = Date.now() + JOB_MS): Promise<{ sent: number; failed: number }> {
   const result = { sent: 0, failed: 0 };
-  const started = Date.now();
   for (const { user, zone, due } of (await peopleDue(ctx)).values()) {
-    if (Date.now() - started > MAX_RUN_MS) break;
+    // The next hour picks up anyone left.
+    if (Date.now() >= stopAt) break;
     const hour = localHour(ctx.now(), zone);
     if (hour < FROM_HOUR || hour >= UNTIL_HOUR) continue;
     const today = localDate(ctx.now(), zone);

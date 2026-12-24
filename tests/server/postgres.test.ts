@@ -1,14 +1,15 @@
 import { describe, expect, it } from "vitest";
 import { eq, sql } from "drizzle-orm";
 import { requestCode } from "@/server/auth";
-import { photoFor, submitProof } from "@/server/checkins";
+import { creatorVerdict, photoFor, submitProof } from "@/server/checkins";
 import { openDb } from "@/server/db";
+import { sendEmails } from "@/server/emails";
 import { confirmPayment, join } from "@/server/enrolments";
 import { adminQueue, decideAudit } from "@/server/appeals";
 import { sendReminders } from "@/server/reminders";
 import { enrolments, ledger } from "@/server/schema";
 import { settleDue } from "@/server/settlement";
-import { picture, world } from "./helpers";
+import { note, picture, world } from "./helpers";
 
 const url = process.env.TEST_DATABASE_URL;
 
@@ -31,6 +32,25 @@ describe.skipIf(!url)("on a real Postgres server", () => {
     for (const name of ["Ann", "Bob", "Cat"]) await w.joinAs(await w.person(name), c);
     w.at("2027-02-01T07:00:00Z");
     await Promise.all([sendReminders(w.ctx), sendReminders(w.ctx), sendReminders(w.ctx)]);
+    expect(w.mail.map((m) => m.to).sort()).toEqual(["ann@example.com", "bob@example.com", "cat@example.com"]);
+  });
+  it("sends each result email once when jobs run together", async () => {
+    const db = await openDb(url);
+    await db.execute(sql`truncate users, login_codes, challenges, audit_log cascade`);
+    const w = await world({ db });
+    const c = await w.challenge({ priceCents: 0, cashBackCents: 0 });
+    const taskId = await w.taskOf(c);
+    for (const name of ["Ann", "Bob", "Cat"]) {
+      w.day(0);
+      const person = await w.person(name);
+      const { id } = await w.joinAs(person, c);
+      w.day(1);
+      const proof = await submitProof(w.ctx, person, { enrolmentId: id, taskId, day: 1, note: note(name) });
+      await creatorVerdict(w.ctx, w.creator, proof.id, "reject", "Not about a book");
+    }
+    await Promise.all([sendEmails(w.ctx), sendEmails(w.ctx), sendEmails(w.ctx)]);
+    // A run that finds every row taken stops early, so finish off anything left.
+    await sendEmails(w.ctx);
     expect(w.mail.map((m) => m.to).sort()).toEqual(["ann@example.com", "bob@example.com", "cat@example.com"]);
   });
   it("runs a challenge correctly when requests arrive together", async () => {

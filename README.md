@@ -25,9 +25,10 @@ Open http://localhost:3000 and sign in as `sam@example.com` (in a challenge) or 
 3. Each day they take a photo in the app showing two code words that are new for each person and day, or write a short note.
 4. Claude checks the proof. It can approve, but it can't reject. Anything unclear goes to three participants outside the person's friend group, or to the creator.
 5. If today's proof isn't in by 6 pm where they are, they get one reminder email. They can stop these from the email without signing in.
-6. One miss in every seven days is fine.
-7. After a 72 hour review, cash back goes to the finisher's card and the rest goes to the creator.
-8. Appeals go to the platform, never the creator, because the creator pays the reward.
+6. They also get an email when proof is rejected, an appeal is decided or their result is final. Each one says why and what they can do next.
+7. One miss in every seven days is fine.
+8. After a 72 hour review, cash back goes to the finisher's card and the rest goes to the creator.
+9. Appeals go to the platform, never the creator, because the creator pays the reward.
 
 | Creator dashboard | On a phone |
 | --- | --- |
@@ -46,12 +47,12 @@ If people who drop out pay the people who finish, it looks like betting in Austr
 | Path | What's there |
 | --- | --- |
 | `src/lib` | Rules with no side effects: grace days, points, money, time zones, screening |
-| `src/server` | Sign in, challenges, proof, reminders, appeals, settlement, Stripe and Claude |
+| `src/server` | Sign in, challenges, proof, emails, appeals, settlement, Stripe and Claude |
 | `src/app` | Pages, server actions and API routes (Next.js) |
 | `drizzle` | Database migrations |
 | `tests` | Unit, server and browser tests |
 
-Money movements are written to a ledger first and carried out second, each with a fixed key. A crash or a repeated webhook can't lose one or pay it twice.
+Money movements are written to a ledger first and carried out second, each with a fixed key. A crash or a repeated webhook can't lose one or pay it twice. Result emails are queued the same way.
 
 ## Checks
 

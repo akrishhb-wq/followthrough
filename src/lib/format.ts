@@ -25,6 +25,9 @@ export function plural(n: number, one: string, many = `${one}s`): string {
   return `${n.toLocaleString("en-AU")} ${n === 1 ? one : many}`;
 }
 
+/** For emails, where a line break in someone's title could pass for our own words. */
+export const oneLine = (value: string) => value.replace(/\s+/g, " ").trim();
+
 export function percent(part: number, whole: number): string {
   return whole ? `${Math.round((part / whole) * 100)}%` : "–";
 }

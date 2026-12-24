@@ -1,14 +1,16 @@
 import { and, eq, isNotNull, isNull, ne, notInArray, sql } from "drizzle-orm";
 import { codeWord } from "@/lib/codeword";
 import { RULES } from "@/lib/rules";
-import { dayNumber, endsAt, HOUR } from "@/lib/time";
+import { addDays, dayNumber, endsAt, HOUR, startOfDay } from "@/lib/time";
 import type { Ctx } from "./context";
 import { ownedChallenge } from "./challenges";
+import type { Db } from "./db";
+import { queueRejected } from "./emails";
 import { mine } from "./enrolments";
 import { need } from "./errors";
 import { hashDistance, preparePhoto, SAME_PHOTO_BITS } from "./photos";
 import { isAdmin } from "./auth";
-import { auditLog, challenges, checkins, enrolments, reviews, tasks, users, type Checkin, type Enrolment, type User } from "./schema";
+import { appeals, auditLog, challenges, checkins, enrolments, reviews, tasks, users, type Checkin, type Enrolment, type User } from "./schema";
 
 export const MAX_ATTEMPTS_PER_DAY = 3;
 
@@ -114,6 +116,30 @@ export async function reviewQueue(ctx: Ctx, user: User) {
     .limit(20);
 }
 
+const decided = { id: checkins.id, enrolmentId: checkins.enrolmentId, taskId: checkins.taskId, day: checkins.day, attempts: checkins.attempts, reason: checkins.reason };
+
+/** Tells someone their proof was rejected, and only offers what they can still do about it. */
+async function tellRejected(ctx: Ctx, tx: Db, proof: Pick<Checkin, keyof typeof decided>): Promise<void> {
+  const [row] = await tx
+    .select({ enrolment: enrolments, challenge: challenges, task: tasks.title, appealId: appeals.id })
+    .from(enrolments)
+    .innerJoin(challenges, eq(challenges.id, enrolments.challengeId))
+    .innerJoin(tasks, eq(tasks.id, proof.taskId))
+    .leftJoin(appeals, eq(appeals.checkinId, proof.id))
+    .where(eq(enrolments.id, proof.enrolmentId));
+  // Someone who left, or was refunded, has nothing riding on this.
+  if (!row || row.enrolment.status !== "active" || row.enrolment.outcome) return;
+  const { challenge } = row;
+  const canRetry = proof.attempts < MAX_ATTEMPTS_PER_DAY && dayNumber(challenge.startDate, challenge.timeZone, ctx.now()) === proof.day;
+  await queueRejected(ctx, tx, row, {
+    ...proof,
+    task: row.task,
+    // The last minute of the day, like the reminders.
+    retryBy: canRetry ? new Date(startOfDay(addDays(challenge.startDate, proof.day), challenge.timeZone).getTime() - 60_000) : null,
+    appealBy: row.appealId ? null : appealDeadline(ctx.now()),
+  });
+}
+
 export async function peerVerdict(ctx: Ctx, user: User, checkinId: string, verdict: "approve" | "reject"): Promise<void> {
   await ctx.db.transaction(async (tx) => {
     // Lock the proof so two last votes can't both miss the majority.
@@ -125,7 +151,8 @@ export async function peerVerdict(ctx: Ctx, user: User, checkinId: string, verdi
     const same = votes.filter((v) => v.verdict === verdict).length;
     if (same <= RULES.peerReviewers / 2) return;
     const status = verdict === "approve" ? ("approved" as const) : ("rejected" as const);
-    await tx.update(checkins).set({ status, decidedAt: ctx.now(), reason: verdict === "approve" ? "Confirmed by other participants." : "Two participants couldn't match this to the task and code words." }).where(eq(checkins.id, checkinId));
+    const [result] = await tx.update(checkins).set({ status, decidedAt: ctx.now(), reason: verdict === "approve" ? "Confirmed by other participants." : "Two participants couldn't match this to the task and code words." }).where(eq(checkins.id, checkinId)).returning(decided);
+    if (status === "rejected") await tellRejected(ctx, tx, result!);
     await tx.update(reviews).set({ agreed: sql`${reviews.verdict} = ${verdict}` }).where(and(eq(reviews.checkinId, checkinId), isNotNull(reviews.verdict)));
   });
 }
@@ -137,12 +164,13 @@ export async function creatorVerdict(ctx: Ctx, user: User, checkinId: string, ve
   await ownedChallenge(ctx, user, row.challengeId);
   need(verdict === "approve" || reason.trim().length >= 5, "Say why, so they can fix it or appeal.");
   await ctx.db.transaction(async (tx) => {
-    const [decided] = await tx
+    const [result] = await tx
       .update(checkins)
       .set({ status: verdict === "approve" ? "approved" : "rejected", route: "creator", reason: reason.trim().slice(0, 300) || "Confirmed by the creator.", decidedAt: ctx.now() })
       .where(and(eq(checkins.id, checkinId), eq(checkins.status, "pending")))
-      .returning();
-    need(decided, "This one has already been decided.");
+      .returning(decided);
+    need(result, "This one has already been decided.");
+    if (verdict === "reject") await tellRejected(ctx, tx, result);
     await tx.insert(auditLog).values({ actorId: user.id, action: `proof.${verdict}`, subjectId: checkinId, detail: { reason: reason.trim() } });
   });
 }

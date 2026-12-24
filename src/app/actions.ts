@@ -3,6 +3,7 @@
 import { revalidatePath } from "next/cache";
 import { cookies, headers } from "next/headers";
 import { redirect } from "next/navigation";
+import { after } from "next/server";
 import { eq } from "drizzle-orm";
 import { appealProof, decideAppeal, decideAudit, requestRefund } from "@/server/appeals";
 import { endSession, requestCode, verifyCode } from "@/server/auth";
@@ -10,6 +11,7 @@ import { cancelChallenge, createChallenge, postNudge } from "@/server/challenges
 import { saveTimeZone, setReminders, stopByToken } from "@/server/reminders";
 import { creatorVerdict, peerVerdict, submitProof } from "@/server/checkins";
 import type { Ctx } from "@/server/context";
+import { sendEmails } from "@/server/emails";
 import { join, leave, setShared } from "@/server/enrolments";
 import { need, UserError } from "@/server/errors";
 import { users, type User } from "@/server/schema";
@@ -124,20 +126,27 @@ export async function sendProof(form: FormData): Promise<ActionResult> {
   });
 }
 
+/** A decision someone else is waiting to hear about. They're emailed once the page has answered. */
+const decide = async (work: (c: Ctx, user: User) => Promise<void>) =>
+  asUser(async (c, user) => {
+    await work(c, user);
+    after(() => sendEmails(c, Date.now() + 20_000));
+  });
+
 const verdict = (form: FormData) => {
   const value = text(form, "verdict");
   need(value === "approve" || value === "reject", "Pick yes or no.");
   return value;
 };
-export const reviewPeer = async (form: FormData) => asUser((c, user) => peerVerdict(c, user, text(form, "id"), verdict(form)));
-export const reviewAsCreator = async (form: FormData) => asUser((c, user) => creatorVerdict(c, user, text(form, "id"), verdict(form), text(form, "reason")));
+export const reviewPeer = async (form: FormData) => decide((c, user) => peerVerdict(c, user, text(form, "id"), verdict(form)));
+export const reviewAsCreator = async (form: FormData) => decide((c, user) => creatorVerdict(c, user, text(form, "id"), verdict(form), text(form, "reason")));
 export const appeal = async (form: FormData) => asUser((c, user) => appealProof(c, user, text(form, "id"), text(form, "reason")));
 export const askRefund = async (form: FormData) => asUser((c, user) => requestRefund(c, user, text(form, "id"), text(form, "reason")));
 export const leaveChallenge = async (form: FormData) => asUser((c, user) => leave(c, user, text(form, "id")));
 export const share = async (form: FormData) => asUser((c, user) => setShared(c, user, text(form, "id"), text(form, "on") === "1"));
 export const nudge = async (form: FormData) => asUser((c, user) => postNudge(c, user, text(form, "id"), text(form, "body"), text(form, "video")));
 export const cancel = async (form: FormData) => asUser((c, user) => cancelChallenge(c, user, text(form, "id")));
-export const ruleOnAppeal = async (form: FormData) => asUser((c, user) => decideAppeal(c, user, text(form, "id"), verdict(form) === "approve", text(form, "note")));
+export const ruleOnAppeal = async (form: FormData) => decide((c, user) => decideAppeal(c, user, text(form, "id"), verdict(form) === "approve", text(form, "note")));
 export const ruleOnAudit = async (form: FormData) => asUser((c, user) => decideAudit(c, user, text(form, "id"), verdict(form) === "approve", text(form, "note")));
 
 export async function publish(form: FormData): Promise<ActionResult> {

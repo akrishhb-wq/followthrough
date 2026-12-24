@@ -7,7 +7,8 @@ import { settleDecision, type SettleDecision } from "@/lib/settle";
 import { dayNumber, endsAt, HOUR } from "@/lib/time";
 import type { Ctx } from "./context";
 import type { Db } from "./db";
-import { appeals, challenges, checkins, enrolments, ledger, loginCodes, reviews, sessions, tasks, users, type Challenge, type Enrolment } from "./schema";
+import { queueResult } from "./emails";
+import { appeals, challenges, checkins, emails, enrolments, ledger, loginCodes, reviews, sessions, tasks, users, type Challenge, type Enrolment } from "./schema";
 
 /** Gives one person all their money back and closes their place. Call inside a transaction. */
 export async function refundEnrolment(tx: Db, enrolment: Enrolment, now: Date): Promise<boolean> {
@@ -103,8 +104,10 @@ export async function settleEnrolment(ctx: Ctx, challenge: Challenge, enrolment:
       .set({ outcome: finished ? "finished" : "missed", settledAt: now })
       .where(and(eq(enrolments.id, enrolment.id), eq(enrolments.status, "active"), isNull(enrolments.outcome)))
       .returning({ id: enrolments.id });
-    if (!claimed || challenge.priceCents === 0) return;
+    if (!claimed) return;
     const amounts = split(challenge, finished);
+    await queueResult(ctx, tx, { challenge, enrolment }, { finished, daysDone: standing.daysDone, cashBackCents: amounts.cashBackCents });
+    if (challenge.priceCents === 0) return;
     const rows = [
       { key: `cash_back:${enrolment.id}`, kind: "cash_back" as const, amountCents: amounts.cashBackCents },
       { key: `creator_payout:${enrolment.id}`, kind: "creator_payout" as const, amountCents: amounts.creatorCents },
@@ -147,6 +150,7 @@ async function cleanUp(ctx: Ctx): Promise<void> {
   await ctx.db.update(checkins).set({ photo: null }).where(and(isNotNull(checkins.photo), inArray(checkins.enrolmentId, old)));
   await ctx.db.delete(loginCodes).where(lt(loginCodes.createdAt, new Date(now.getTime() - 24 * HOUR)));
   await ctx.db.delete(sessions).where(lt(sessions.expiresAt, now));
+  await ctx.db.delete(emails).where(lt(emails.createdAt, photoCutoff));
   // Unfinished checkouts, once Stripe can no longer complete them.
   await ctx.db.delete(enrolments).where(and(eq(enrolments.status, "pending_payment"), lt(enrolments.createdAt, new Date(now.getTime() - 48 * HOUR))));
   await ctx.db.delete(reviews).where(and(isNull(reviews.verdict), or(...["approved", "rejected"].map((s) => sql`exists (select 1 from ${checkins} where ${checkins.id} = ${reviews.checkinId} and ${checkins.status} = ${s})`))));

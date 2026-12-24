@@ -205,6 +205,22 @@ export const ledger = pgTable(
   (t) => [index("ledger_enrolment").on(t.enrolmentId), index("ledger_pending").on(t.status), check("ledger_positive", sql`${t.amountCents} >= 0`)],
 );
 
+/** Emails about results. Written with the decision and sent afterwards, so a mail outage can't lose one or block a decision. */
+export const emails = pgTable(
+  "emails",
+  {
+    key: text("key").primaryKey(),
+    userId: text("user_id").notNull().references(() => users.id, { onDelete: "cascade" }),
+    subject: text("subject").notNull(),
+    text: text("text").notNull(),
+    attempts: integer("attempts").notNull().default(0),
+    sendAfter: at("send_after").notNull(),
+    sentAt: at("sent_at"),
+    createdAt: createdAt(),
+  },
+  (t) => [index("emails_waiting").on(t.sendAfter).where(sql`${t.sentAt} is null`)],
+);
+
 /** Decisions people made about other people's results or money. Never updated or deleted. */
 export const auditLog = pgTable("audit_log", {
   id: id(),
