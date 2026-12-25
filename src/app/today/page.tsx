@@ -46,6 +46,7 @@ export default async function Today() {
         </section>
       )}
       {past.length > 0 && <section className="stack"><h2>Past challenges</h2>{list(past)}</section>}
+      <p><a href="/api/export">Download my data</a></p>
     </main>
   );
 }

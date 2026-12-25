@@ -1,10 +1,10 @@
 import { RULES } from "@/lib/rules";
-import { ctx } from "@/server/session";
+import { ctx, currentUser } from "@/server/session";
 
 export const metadata = { title: "Privacy" };
 
 export default async function Privacy() {
-  const { env } = await ctx();
+  const [{ env }, user] = await Promise.all([ctx(), currentUser()]);
   return (
     <main className="narrow prose">
       <h1>Privacy</h1>
@@ -23,7 +23,7 @@ export default async function Privacy() {
       <h2>Companies we use</h2>
       <p>Stripe for payments, Resend for email, Anthropic for proof checks, and our hosting and database providers. We don&apos;t sell your data or use tracking cookies. The one cookie we set keeps you signed in.</p>
       <h2>Your choices</h2>
-      <p>You can ask for a copy of your data or ask us to delete it{env.supportEmail ? <> at <a href={`mailto:${env.supportEmail}`}>{env.supportEmail}</a></> : ""}. We may need to keep payment records by law.</p>
+      <p>{user ? <a href="/api/export">Download your data</a> : "Sign in to download your data"} at any time. You can ask us to delete it{env.supportEmail ? <> at <a href={`mailto:${env.supportEmail}`}>{env.supportEmail}</a></> : ""}. We may need to keep payment records by law.</p>
     </main>
   );
 }

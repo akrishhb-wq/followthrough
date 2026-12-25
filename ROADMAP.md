@@ -7,7 +7,7 @@ What the app still lacks, in order. Tick an item only when it works and is teste
 - [x] Limits on sign in codes per email and per address
 - [x] Daily reminder email in the person's own time zone, with a one-tap way to stop them
 - [x] Emails for results: proof rejected, appeal decided, challenge finished
-- [ ] Download my data
+- [x] Download my data
 - [ ] Delete my account, keeping only the payment records the law needs
 - [ ] Creator CSV export of people, days done and rewards, safe to open in a spreadsheet
 - [ ] Accessibility pass: keyboard, screen reader messages, contrast, automated checks in the browser tests

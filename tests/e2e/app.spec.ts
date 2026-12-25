@@ -1,4 +1,6 @@
+import { readFile } from "node:fs/promises";
 import { expect, test, type Page } from "@playwright/test";
+import { strFromU8, unzipSync } from "fflate";
 
 /** Tests run together, and a newer code for the same person cancels an older one. If that happens, ask again, as a person would. */
 async function signIn(page: Page, email: string, name?: string, tries = 3) {
@@ -97,6 +99,17 @@ test("daily reminders can be turned off and on @phone", async ({ page }) => {
   await expect(page.getByText(/That link doesn't work/)).toBeVisible();
 });
 
+test("someone can download their own data @phone", async ({ page }, info) => {
+  const email = info.project.name === "phone" ? "lena@example.com" : "omar@example.com";
+  await signIn(page, email);
+  await page.goto("/today");
+  const [download] = await Promise.all([page.waitForEvent("download"), page.getByRole("link", { name: "Download my data" }).click()]);
+  expect(download.suggestedFilename()).toMatch(/^followthrough-\d{4}-\d\d-\d\d\.zip$/);
+  const files = unzipSync(new Uint8Array(await readFile(await download.path())));
+  expect(JSON.parse(strFromU8(files["data.json"]!)).account.email).toBe(email);
+  expect(Object.keys(files).filter((f) => f.endsWith(".jpg")).length).toBeGreaterThan(0);
+});
+
 test("private pages and jobs stay private", async ({ page, request }) => {
   await page.goto("/today");
   await expect(page).toHaveURL(/\/login\?next=%2Ftoday/);
@@ -105,6 +118,7 @@ test("private pages and jobs stay private", async ({ page, request }) => {
   expect((await request.get("/api/cron/reminders", { headers: { authorization: "Bearer e2e-cron" } })).status()).toBe(200);
   expect((await request.post("/api/stop/not-a-real-link")).status()).toBe(404);
   expect((await request.get("/api/photo/anything")).status()).toBe(404);
+  expect((await request.get("/api/export", { maxRedirects: 0 })).headers()["location"]).toBe("/login?next=%2Ftoday");
   expect((await request.get("/api/cron", { headers: { authorization: "Bearer e2e-cron" } })).status()).toBe(200);
   await signIn(page, "priya@example.com");
   expect((await page.goto("/admin"))?.status()).toBe(404);

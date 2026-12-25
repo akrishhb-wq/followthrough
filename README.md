@@ -29,6 +29,7 @@ Open http://localhost:3000 and sign in as `sam@example.com` (in a challenge) or 
 7. One miss in every seven days is fine.
 8. After a 72 hour review, cash back goes to the finisher's card and the rest goes to the creator.
 9. Appeals go to the platform, never the creator, because the creator pays the reward.
+10. Anyone can download their own data from the Today page, as a zip with their photos.
 
 | Creator dashboard | On a phone |
 | --- | --- |
@@ -47,7 +48,7 @@ If people who drop out pay the people who finish, it looks like betting in Austr
 | Path | What's there |
 | --- | --- |
 | `src/lib` | Rules with no side effects: grace days, points, money, time zones, screening |
-| `src/server` | Sign in, challenges, proof, emails, appeals, settlement, Stripe and Claude |
+| `src/server` | Sign in, challenges, proof, emails, appeals, settlement, data downloads, Stripe and Claude |
 | `src/app` | Pages, server actions and API routes (Next.js) |
 | `drizzle` | Database migrations |
 | `tests` | Unit, server and browser tests |
