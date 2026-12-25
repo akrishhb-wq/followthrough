@@ -1,12 +1,16 @@
 import { expect, test, type Page } from "@playwright/test";
 
-async function signIn(page: Page, email: string, name?: string) {
+/** Tests run together, and a newer code for the same person cancels an older one. If that happens, ask again, as a person would. */
+async function signIn(page: Page, email: string, name?: string, tries = 3) {
   await page.goto("/login");
   await page.getByLabel("Email").fill(email);
   await page.getByRole("button", { name: "Email me a code" }).click();
   const code = await page.getByText(/your code is/).locator("strong").innerText();
   await page.getByLabel("Code").fill(code);
   await page.getByRole("button", { name: "Sign in" }).click();
+  const cancelled = page.locator("main [role=alert]").filter({ hasText: /That code (isn't right|has expired)/ });
+  await expect(cancelled.or(page.getByRole("button", { name: "Sign out" }))).toBeVisible();
+  if (tries > 1 && (await cancelled.isVisible())) return signIn(page, email, name, tries - 1);
   if (name) {
     await page.getByLabel("Name").fill(name);
     await page.getByRole("button", { name: "Continue" }).click();
