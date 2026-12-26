@@ -153,5 +153,8 @@ async function cleanUp(ctx: Ctx): Promise<void> {
   await ctx.db.delete(emails).where(lt(emails.createdAt, photoCutoff));
   // Unfinished checkouts, once Stripe can no longer complete them.
   await ctx.db.delete(enrolments).where(and(eq(enrolments.status, "pending_payment"), lt(enrolments.createdAt, new Date(now.getTime() - 48 * HOUR))));
+  // The same for people who deleted their account while a checkout was open. Without a payment there's nothing to keep.
+  const gone = ctx.db.select({ id: users.id }).from(users).where(lt(users.deletedAt, new Date(now.getTime() - 48 * HOUR)));
+  await ctx.db.delete(enrolments).where(and(eq(enrolments.status, "refunded"), inArray(enrolments.userId, gone), sql`not exists (select 1 from ${ledger} where ${ledger.enrolmentId} = ${enrolments.id})`));
   await ctx.db.delete(reviews).where(and(isNull(reviews.verdict), or(...["approved", "rejected"].map((s) => sql`exists (select 1 from ${checkins} where ${checkins.id} = ${reviews.checkinId} and ${checkins.status} = ${s})`))));
 }

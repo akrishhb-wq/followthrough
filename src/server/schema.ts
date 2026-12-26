@@ -20,6 +20,8 @@ export const users = pgTable("users", {
   reminders: boolean("reminders").notNull().default(true),
   /** The last date, where they are, that we emailed a reminder. */
   remindedOn: date("reminded_on", { mode: "string" }),
+  /** Set when someone deletes their account. The row stays, without personal details, for payment records to point to. */
+  deletedAt: at("deleted_at"),
   createdAt: createdAt(),
 });
 

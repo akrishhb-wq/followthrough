@@ -3,6 +3,7 @@ import { and, desc, eq, gt, isNull, lt, sql } from "drizzle-orm";
 import { networkOf } from "@/lib/network";
 import { HOUR } from "@/lib/time";
 import type { Ctx } from "./context";
+import type { Db } from "./db";
 import { need } from "./errors";
 import { loginCodes, sessions, users, type User } from "./schema";
 
@@ -88,8 +89,14 @@ export async function userForToken(ctx: Ctx, token: string | undefined): Promise
     .select({ user: users })
     .from(sessions)
     .innerJoin(users, eq(users.id, sessions.userId))
-    .where(and(eq(sessions.tokenHash, hash(token)), gt(sessions.expiresAt, ctx.now())));
+    .where(and(eq(sessions.tokenHash, hash(token)), gt(sessions.expiresAt, ctx.now()), isNull(users.deletedAt)));
   return row?.user ?? null;
+}
+
+/** Call before writing something new for a person, in the same transaction, so it can't land on an account being deleted in another tab. */
+export async function stillHere(tx: Db, user: User): Promise<void> {
+  const [row] = await tx.select({ id: users.id }).from(users).where(and(eq(users.id, user.id), isNull(users.deletedAt))).for("key share");
+  need(row, "This account has been deleted.");
 }
 
 export async function endSession(ctx: Ctx, token: string): Promise<void> {

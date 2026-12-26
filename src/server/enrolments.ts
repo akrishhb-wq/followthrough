@@ -3,6 +3,7 @@ import { and, asc, desc, eq, inArray, isNotNull, ne, sql } from "drizzle-orm";
 import { POINTS } from "@/lib/rules";
 import { progress, type Progress } from "@/lib/progress";
 import { dayNumber } from "@/lib/time";
+import { stillHere } from "./auth";
 import type { Ctx } from "./context";
 import { need } from "./errors";
 import { joinable } from "./challenges";
@@ -38,12 +39,15 @@ export async function join(
     adultConfirmedAt: input.adult ? now : null,
     joinedAt: challenge.priceCents === 0 ? now : null,
   };
-  const [enrolment] = await ctx.db
-    .insert(enrolments)
-    .values({ ...values, challengeId: challenge.id, userId: user.id, inviteCode, createdAt: now })
-    // Someone who left the checkout page can start again. Anyone already in can't.
-    .onConflictDoUpdate({ target: [enrolments.challengeId, enrolments.userId], set: values, setWhere: eq(enrolments.status, "pending_payment") })
-    .returning();
+  const [enrolment] = await ctx.db.transaction(async (tx) => {
+    await stillHere(tx, user);
+    return tx
+      .insert(enrolments)
+      .values({ ...values, challengeId: challenge.id, userId: user.id, inviteCode, createdAt: now })
+      // Someone who left the checkout page can start again. Anyone already in can't.
+      .onConflictDoUpdate({ target: [enrolments.challengeId, enrolments.userId], set: values, setWhere: eq(enrolments.status, "pending_payment") })
+      .returning();
+  });
   need(enrolment, "You've already joined or left this challenge.");
   if (challenge.priceCents === 0) return { enrolment, checkoutUrl: null };
 

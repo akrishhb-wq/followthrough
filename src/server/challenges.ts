@@ -5,6 +5,7 @@ import { maxCashBack, pricingProblem } from "@/lib/money";
 import { RULES } from "@/lib/rules";
 import { screen } from "@/lib/screening";
 import { addDays, dayNumber, isDate, isTimeZone, localDate } from "@/lib/time";
+import { stillHere } from "./auth";
 import type { Ctx } from "./context";
 import { need, UserError } from "./errors";
 import { auditLog, challenges, enrolments, nudges, perks, tasks, users, type Challenge, type User } from "./schema";
@@ -57,6 +58,7 @@ export async function createChallenge(ctx: Ctx, creator: User, raw: unknown): Pr
   const base = input.title.toLowerCase().normalize("NFKD").replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "").slice(0, 48) || "challenge";
   const { tasks: taskInput, perks: perkInput, ...fields } = input;
   return ctx.db.transaction(async (tx) => {
+    await stillHere(tx, creator);
     const [challenge] = await tx.insert(challenges).values({ ...fields, creatorId: creator.id, feeBps, slug: `${base}-${randomBytes(3).toString("hex")}` }).returning();
     await tx.insert(tasks).values(taskInput.map((t, position) => ({ ...t, position, challengeId: challenge!.id })));
     if (perkInput.length) await tx.insert(perks).values(perkInput.map((p) => ({ ...p, challengeId: challenge!.id })));
