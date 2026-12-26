@@ -5,6 +5,7 @@ import { cookies, headers } from "next/headers";
 import { redirect } from "next/navigation";
 import { after } from "next/server";
 import { eq } from "drizzle-orm";
+import { deleteAccount } from "@/server/account";
 import { appealProof, decideAppeal, decideAudit, requestRefund } from "@/server/appeals";
 import { endSession, requestCode, verifyCode } from "@/server/auth";
 import { cancelChallenge, createChallenge, postNudge } from "@/server/challenges";
@@ -81,6 +82,15 @@ export async function saveName(form: FormData): Promise<ActionResult> {
     await c.db.update(users).set({ name }).where(eq(users.id, user.id));
   });
   if (result?.ok) redirect(safePath(text(form, "next")));
+  return result;
+}
+
+export async function removeAccount(form: FormData): Promise<ActionResult> {
+  const result = await asUser(async (c, user) => {
+    await deleteAccount(c, user, text(form, "email"));
+    (await cookies()).delete(SESSION_COOKIE);
+  });
+  if (result?.ok) redirect("/delete?done=1");
   return result;
 }
 

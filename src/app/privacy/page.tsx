@@ -1,3 +1,4 @@
+import Link from "next/link";
 import { RULES } from "@/lib/rules";
 import { ctx, currentUser } from "@/server/session";
 
@@ -23,7 +24,8 @@ export default async function Privacy() {
       <h2>Companies we use</h2>
       <p>Stripe for payments, Resend for email, Anthropic for proof checks, and our hosting and database providers. We don&apos;t sell your data or use tracking cookies. The one cookie we set keeps you signed in.</p>
       <h2>Your choices</h2>
-      <p>{user ? <a href="/api/export">Download your data</a> : "Sign in to download your data"} at any time. You can ask us to delete it{env.supportEmail ? <> at <a href={`mailto:${env.supportEmail}`}>{env.supportEmail}</a></> : ""}. We may need to keep payment records by law.</p>
+      <p>{user ? <a href="/api/export">Download your data</a> : "Sign in to download your data"} or <Link href="/delete">delete your account</Link> at any time. If a paid challenge has started, or you&apos;re running one, its result has to be final first.{env.supportEmail && <> Questions go to <a href={`mailto:${env.supportEmail}`}>{env.supportEmail}</a>.</>}</p>
+      <p>When you delete your account we keep payment records and which days counted towards them, a log of decisions people made, and challenges you ran that others joined. We take your name and email off all of these.</p>
     </main>
   );
 }

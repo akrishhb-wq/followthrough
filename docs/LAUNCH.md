@@ -5,6 +5,7 @@
 - [ ] Get advice from an Australian gambling and consumer lawyer on cash back rewards. Show them `/rules`, `/terms` and the "Why it isn't a money pool" part of the README. New Australian rules start on 1 January 2027.
 - [ ] Have them review the terms and privacy pages, then remove the "Draft" notes from both.
 - [ ] Apply for Stripe approval. Describe it as a paid program with fixed completion rewards and no pool.
+- [ ] Ask the lawyer how long to keep payment records after someone deletes their account. The app keeps them until you remove them.
 - [ ] Ask an accountant about GST on sales and platform fees.
 - [ ] Check that the name and domain are free to use.
 
@@ -53,5 +54,7 @@ Resend's free plan stops at 100 emails a day, sign in codes and results included
 - The daily job settles results and retries failed payments. It returns an error if any money didn't move, and `/admin` shows what's stuck.
 - The hourly job sends reminders from 6 pm in each person's time zone. Failed ones are tried again until 9 pm. It returns an error if any email failed.
 - Emails about rejected proof and appeals go out straight away, and final results with the daily job. Failed ones are tried again up to 24 times, then dropped. The log says which.
+- People delete their own accounts at `/delete`. The decision log is never edited, so keep names and private details out of the reasons you write.
+- If someone asks you to delete their Stripe details, do that in Stripe. The app doesn't.
 - Check `/admin` every day. Appeals and hand checks hold up payouts until you decide.
 - Watch the finish rate. The plan's target is 40 percent of paid participants.

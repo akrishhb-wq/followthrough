@@ -110,6 +110,21 @@ test("someone can download their own data @phone", async ({ page }, info) => {
   expect(Object.keys(files).filter((f) => f.endsWith(".jpg")).length).toBeGreaterThan(0);
 });
 
+test("someone can delete their account @phone", async ({ page }, info) => {
+  const email = `leaving-${info.project.name}-${Date.now()}@example.com`;
+  await signIn(page, email, "Kit");
+  await page.goto("/today");
+  await page.getByRole("link", { name: "Delete my account" }).click();
+  await page.getByLabel("Type your email to confirm").fill("someone@example.com");
+  await page.getByRole("button", { name: "Delete my account" }).click();
+  await expect(page.locator("main [role=alert]")).toHaveText("That isn't the email for this account.");
+  await page.getByLabel("Type your email to confirm").fill(email);
+  await page.getByRole("button", { name: "Delete my account" }).click();
+  await expect(page.getByRole("heading", { name: "Your account is deleted" })).toBeVisible();
+  await page.goto("/today");
+  await expect(page).toHaveURL(/\/login/);
+});
+
 test("private pages and jobs stay private", async ({ page, request }) => {
   await page.goto("/today");
   await expect(page).toHaveURL(/\/login\?next=%2Ftoday/);
@@ -129,7 +144,7 @@ test("pages fit the screen and log no errors @phone", async ({ page }) => {
   page.on("pageerror", (e) => errors.push(e.message));
   page.on("console", (m) => m.type() === "error" && errors.push(m.text()));
   await signIn(page, "maya@example.com");
-  for (const path of ["/", "/today", "/creator", "/creator/new", "/review", "/rules", "/terms", "/privacy"]) {
+  for (const path of ["/", "/today", "/creator", "/creator/new", "/delete", "/review", "/rules", "/terms", "/privacy"]) {
     await page.goto(path);
     expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth), path).toBeLessThanOrEqual(0);
   }
