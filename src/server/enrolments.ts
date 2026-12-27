@@ -132,12 +132,14 @@ export interface Standing extends Progress {
   userId: string;
   name: string;
   crew: string;
+  /** Set once the result is final. */
+  outcome: Enrolment["outcome"];
 }
 
 /** Everyone's standing in one challenge, best first. */
 export async function standings(ctx: Ctx, challenge: Challenge): Promise<Standing[]> {
   const [people, proof, taskRows, reviewed] = await Promise.all([
-    ctx.db.select({ id: enrolments.id, userId: enrolments.userId, crew: enrolments.crew, auditResult: enrolments.auditResult, name: users.name }).from(enrolments).innerJoin(users, eq(users.id, enrolments.userId)).where(and(eq(enrolments.challengeId, challenge.id), eq(enrolments.status, "active"))),
+    ctx.db.select({ id: enrolments.id, userId: enrolments.userId, crew: enrolments.crew, auditResult: enrolments.auditResult, outcome: enrolments.outcome, name: users.name }).from(enrolments).innerJoin(users, eq(users.id, enrolments.userId)).where(and(eq(enrolments.challengeId, challenge.id), eq(enrolments.status, "active"))),
     ctx.db.select({ enrolmentId: checkins.enrolmentId, day: checkins.day, taskId: checkins.taskId, status: checkins.status }).from(checkins).innerJoin(enrolments, eq(enrolments.id, checkins.enrolmentId)).where(eq(enrolments.challengeId, challenge.id)),
     ctx.db.select({ id: tasks.id }).from(tasks).where(eq(tasks.challengeId, challenge.id)),
     ctx.db.select({ userId: reviews.reviewerId, n: sql<number>`count(*)::int` }).from(reviews).innerJoin(checkins, eq(checkins.id, reviews.checkinId)).innerJoin(enrolments, eq(enrolments.id, checkins.enrolmentId)).where(and(eq(enrolments.challengeId, challenge.id), isNotNull(reviews.verdict))).groupBy(reviews.reviewerId),
@@ -156,6 +158,7 @@ export async function standings(ctx: Ctx, challenge: Challenge): Promise<Standin
         userId: person.userId,
         name: person.name,
         crew: person.crew,
+        outcome: person.outcome,
       };
     })
     .sort((a, b) => b.points - a.points || b.streak - a.streak || a.name.localeCompare(b.name));
