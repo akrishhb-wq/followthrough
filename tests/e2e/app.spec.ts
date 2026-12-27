@@ -35,7 +35,7 @@ test("a new person pays, joins and can leave with a refund", async ({ page }) =>
   await expect(page.getByText(/\$25 was sent back/)).toBeVisible();
 });
 
-test("daily proof goes from camera to creator approval", async ({ page, browser }) => {
+test("daily proof goes from camera to creator approval, and the creator can download the people", async ({ page, browser }) => {
   await signIn(page, "sam@example.com");
   await page.getByRole("link", { name: "Read 20 pages a day" }).click();
   await expect(page.locator(".code")).toHaveText(/^\w+ \w+$/);
@@ -54,6 +54,14 @@ test("daily proof goes from camera to creator approval", async ({ page, browser 
   await expect.poll(() => item.getByAltText("Proof photo").evaluate((i: HTMLImageElement) => i.naturalWidth)).toBeGreaterThan(0);
   await item.getByRole("button", { name: "Approve" }).click();
   await expect(item).toHaveCount(0);
+
+  const [download] = await Promise.all([creator.waitForEvent("download"), creator.getByRole("link", { name: "Download as CSV" }).click()]);
+  expect(download.suggestedFilename()).toMatch(/^read-20-pages-a-day-[0-9a-f]{6}-\d{4}-\d\d-\d\d\.csv$/);
+  const lines = (await readFile(await download.path(), "utf8")).trimEnd().split("\r\n");
+  expect(lines[0]).toMatch(/^\uFEFF"Name","Joined","Standing"/);
+  expect(lines).toHaveLength(13);
+  const address = (await creator.getByRole("link", { name: "Download as CSV" }).getAttribute("href"))!;
+  expect((await page.request.get(address)).status()).toBe(404);
   await other.close();
 
   await page.reload();
@@ -134,6 +142,7 @@ test("private pages and jobs stay private", async ({ page, request }) => {
   expect((await request.post("/api/stop/not-a-real-link")).status()).toBe(404);
   expect((await request.get("/api/photo/anything")).status()).toBe(404);
   expect((await request.get("/api/export", { maxRedirects: 0 })).headers()["location"]).toBe("/login?next=%2Ftoday");
+  expect((await request.get("/api/people/anything", { maxRedirects: 0 })).headers()["location"]).toBe("/login?next=%2Fcreator%2Fanything");
   expect((await request.get("/api/cron", { headers: { authorization: "Bearer e2e-cron" } })).status()).toBe(200);
   await signIn(page, "priya@example.com");
   expect((await page.goto("/admin"))?.status()).toBe(404);
@@ -144,7 +153,9 @@ test("pages fit the screen and log no errors @phone", async ({ page }) => {
   page.on("pageerror", (e) => errors.push(e.message));
   page.on("console", (m) => m.type() === "error" && errors.push(m.text()));
   await signIn(page, "maya@example.com");
-  for (const path of ["/", "/today", "/creator", "/creator/new", "/delete", "/review", "/rules", "/terms", "/privacy"]) {
+  await page.goto("/creator");
+  const dashboard = (await page.getByRole("link", { name: "Read 20 pages a day" }).getAttribute("href"))!;
+  for (const path of [dashboard, "/", "/today", "/creator", "/creator/new", "/delete", "/review", "/rules", "/terms", "/privacy"]) {
     await page.goto(path);
     expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth), path).toBeLessThanOrEqual(0);
   }

@@ -7,6 +7,7 @@ import { Decide, Evidence } from "@/components/verdict";
 import { money, percent, plural, shortDate } from "@/lib/format";
 import { dashboard } from "@/server/dashboard";
 import { UserError } from "@/server/errors";
+import { standingWord } from "@/server/people";
 import { ctx, requireUser } from "@/server/session";
 
 export const metadata = { title: "Dashboard" };
@@ -75,11 +76,14 @@ export default async function Dashboard({ params }: PageProps<"/creator/[id]">) 
 
           {d.people.length > 0 && (
             <section className="stack">
-              <h2>People</h2>
+              <div className="row between">
+                <h2>People</h2>
+                <a href={`/api/people/${challenge.id}`}>Download as CSV</a>
+              </div>
               <div className="scroll">
                 <table>
                   <thead><tr><th>Name</th><th>Standing</th><th className="r">Days done</th><th className="r">Streak</th></tr></thead>
-                  <tbody>{d.people.slice(0, 100).map((p) => <tr key={p.enrolmentId}><td>{p.name}</td><td>{p.finished ? "Finished" : p.onTrack ? "On track" : "Dropped off"}</td><td className="r">{p.daysDone}</td><td className="r">{p.streak}</td></tr>)}</tbody>
+                  <tbody>{d.people.slice(0, 100).map((p) => <tr key={p.enrolmentId}><td>{p.name}</td><td>{standingWord(p)}</td><td className="r">{p.daysDone}</td><td className="r">{p.streak}</td></tr>)}</tbody>
                 </table>
               </div>
               {d.people.length > 100 && <p className="soft">Showing the top 100 of {d.people.length}.</p>}

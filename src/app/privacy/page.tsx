@@ -20,7 +20,7 @@ export default async function Privacy() {
       <h2>Automatic checks</h2>
       <p>{env.anthropicKey ? "Your proof and that day's code words are sent to Anthropic, whose Claude model says whether they match the task. We don't send your name or email. Anthropic may keep requests for up to 30 days for safety." : "Automatic checks are off right now, so people review every proof."} A person makes every decision to reject.</p>
       <h2>Other people in your challenge</h2>
-      <p>They see your name, streak and points. A finisher card is public only if you make one, and you can take it down.</p>
+      <p>They see your name, streak and points. The creator can also download a list with your name, the day you joined, your days done and your reward, but not your email. A finisher card is public only if you make one, and you can take it down.</p>
       <h2>Companies we use</h2>
       <p>Stripe for payments, Resend for email, Anthropic for proof checks, and our hosting and database providers. We don&apos;t sell your data or use tracking cookies. The one cookie we set keeps you signed in.</p>
       <h2>Your choices</h2>
