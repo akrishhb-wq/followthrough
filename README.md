@@ -20,7 +20,7 @@ Open http://localhost:3000 and sign in as `sam@example.com` (in a challenge) or 
 
 ## How it works
 
-1. A creator picks a template, up to three daily tasks, a price and a finisher reward. Publishing locks everything but the words, and those lock once someone joins or starts to.
+1. A creator picks a template, up to three daily tasks, a price and a finisher reward. Publishing locks everything but the words, and those lock once someone joins or starts to. A finished challenge can be copied into a new one.
 2. Followers pay through Stripe Checkout, or join free challenges for points.
 3. Each day they take a photo in the app showing two code words that are new for each person and day, or write a short note.
 4. Claude checks the proof. It can approve, but it can't reject. Anything unclear goes to three participants outside the person's friend group, or to the creator.

@@ -5,6 +5,7 @@ import { ActionForm } from "@/components/action-form";
 import { CopyLink } from "@/components/copy";
 import { Decide, Evidence } from "@/components/verdict";
 import { money, percent, plural, shortDate } from "@/lib/format";
+import { isOver } from "@/server/challenges";
 import { dashboard } from "@/server/dashboard";
 import { UserError } from "@/server/errors";
 import { standingWord } from "@/server/people";
@@ -35,6 +36,7 @@ export default async function Dashboard({ params }: PageProps<"/creator/[id]">) 
           <CopyLink url={`${c.env.appUrl}/c/${challenge.slug}`} label="Copy link for followers" />
           <Link href={`/c/${challenge.slug}`}>See the public page</Link>
           {d.editable && <Link href={`/creator/${challenge.id}/edit`}>Edit the words</Link>}
+          {isOver(c, challenge) && <Link href={`/creator/new?from=${challenge.id}`}>Run it again</Link>}
         </div>
       </header>
 

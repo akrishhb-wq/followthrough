@@ -5,6 +5,7 @@ import { cookies, headers } from "next/headers";
 import { redirect } from "next/navigation";
 import { after } from "next/server";
 import { eq } from "drizzle-orm";
+import { RULES } from "@/lib/rules";
 import { deleteAccount } from "@/server/account";
 import { appealProof, decideAppeal, decideAudit, requestRefund } from "@/server/appeals";
 import { endSession, requestCode, verifyCode } from "@/server/auth";
@@ -173,8 +174,8 @@ export async function publish(form: FormData): Promise<ActionResult> {
       cashBackCents: cents(form, "cashBack"),
       reward: text(form, "reward"),
       rewardDetail: text(form, "rewardDetail"),
-      tasks: items(3, (i) => (text(form, `task${i}`).trim() ? { title: text(form, `task${i}`), proof: text(form, `proof${i}`), guide: text(form, `guide${i}`) } : null)),
-      perks: items(2, (i) => (text(form, `perk${i}`).trim() ? { title: text(form, `perk${i}`), points: Number(text(form, `points${i}`)), detail: text(form, `detail${i}`) } : null)),
+      tasks: items(RULES.maxTasks, (i) => (text(form, `task${i}`).trim() ? { title: text(form, `task${i}`), proof: text(form, `proof${i}`), guide: text(form, `guide${i}`) } : null)),
+      perks: items(RULES.maxPerks, (i) => (text(form, `perk${i}`).trim() ? { title: text(form, `perk${i}`), points: Number(text(form, `points${i}`)), detail: text(form, `detail${i}`) } : null)),
     });
     to = `/creator/${challenge.id}`;
   });

@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, it } from "vitest";
 import { eq } from "drizzle-orm";
-import { canEditWords, cancelChallenge, challengeBySlug, challengeWords, editWords, wordsVersion, type WordsInput } from "@/server/challenges";
+import { canEditWords, cancelChallenge, challengeBySlug, challengeToCopy, challengeWords, createChallenge, editWords, postNudge, wordsVersion, type WordsInput } from "@/server/challenges";
+import { dashboard } from "@/server/dashboard";
 import { join, leave } from "@/server/enrolments";
 import { challenges, tasks, type Challenge } from "@/server/schema";
 import { world } from "./helpers";
@@ -86,5 +87,31 @@ describe("editing a challenge's words", () => {
     await expect(join(w.ctx, ann, { ...input, version: old })).rejects.toThrow(/read it again/);
     const { enrolment } = await join(w.ctx, ann, { ...input, version: wordsVersion(await saved()) });
     expect(enrolment.status).toBe("pending_payment");
+  });
+});
+
+describe("copying a challenge", () => {
+  it("brings the challenge across but not its dates, people or posts", async () => {
+    await expect(challengeToCopy(w.ctx, w.creator, c.id)).rejects.toThrow(/once it's over/);
+    await w.joinAs(await w.person("Ann"), c);
+    await postNudge(w.ctx, w.creator, c.id, "Keep going", "");
+    w.day(8);
+    const { key, ...copy } = await challengeToCopy(w.ctx, w.creator, c.id);
+    expect(key).toBe(c.id);
+    const again = await createChallenge(w.ctx, w.creator, { ...copy, startDate: "2027-03-01" });
+    expect(again).toEqual({ ...c, id: again.id, slug: again.slug, createdAt: again.createdAt, startDate: "2027-03-01" });
+    expect(again.id).not.toBe(c.id);
+    expect(again.slug).not.toBe(c.slug);
+    const shown = (await challengeBySlug(w.ctx, again.slug))!;
+    expect(shown.joined).toBe(0);
+    expect(shown.tasks).toMatchObject([{ title: "Read 20 pages", proof: "note", guide: "What did you read?" }]);
+    expect(shown.perks).toMatchObject([{ title: "Reading list", points: 50 }]);
+    expect((await dashboard(w.ctx, w.creator, again.id)).nudges).toEqual([]);
+  });
+
+  it("works for a cancelled one, and only for its creator", async () => {
+    await cancelChallenge(w.ctx, w.creator, c.id);
+    expect((await challengeToCopy(w.ctx, w.creator, c.id)).rewardDetail).toBe("https://example.com/call");
+    await expect(challengeToCopy(w.ctx, w.admin, c.id)).rejects.toThrow(/your own/);
   });
 });

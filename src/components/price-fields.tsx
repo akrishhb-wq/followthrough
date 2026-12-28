@@ -7,9 +7,9 @@ import { feeCents, maxCashBack, pricingProblem } from "@/lib/money";
 const cents = (value: string) => Math.round((Number(value) || 0) * 100);
 
 /** Price and cash back, with the creator's own numbers worked out as they type. */
-export function PriceFields({ feeBps, paidOpen }: { feeBps: number; paidOpen: boolean }) {
-  const [price, setPrice] = useState(paidOpen ? "40" : "0");
-  const [back, setBack] = useState(paidOpen ? "20" : "0");
+export function PriceFields({ feeBps, paidOpen, start = { priceCents: 4000, cashBackCents: 2000 } }: { feeBps: number; paidOpen: boolean; start?: { priceCents: number; cashBackCents: number } }) {
+  const [price, setPrice] = useState(paidOpen ? String(start.priceCents / 100) : "0");
+  const [back, setBack] = useState(paidOpen ? String(start.cashBackCents / 100) : "0");
   const pricing = { priceCents: cents(price), cashBackCents: cents(back), feeBps };
   const problem = pricingProblem(pricing);
   const fee = feeCents(pricing.priceCents, feeBps);

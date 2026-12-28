@@ -24,7 +24,7 @@ export const challengeInput = z.object({
   reward: z.string().trim().max(200),
   rewardDetail: z.string().trim().max(500),
   tasks: z.array(z.object({ title: line(80), proof: z.enum(["photo", "note"]), guide: line(200) })).min(1).max(RULES.maxTasks),
-  perks: z.array(z.object({ title: line(80), points: z.number().int().min(10).max(5000), detail: line(500) })).max(3),
+  perks: z.array(z.object({ title: line(80), points: z.number().int().min(10).max(5000), detail: line(500) })).max(RULES.maxPerks),
 });
 export type ChallengeInput = z.infer<typeof challengeInput>;
 
@@ -95,6 +95,28 @@ export async function challengeWords(ctx: Ctx, user: User, id: string) {
     ctx.db.select().from(perks).where(eq(perks.challengeId, id)).orderBy(asc(perks.points)),
   ]);
   return { challenge, tasks: taskRows, perks: perkRows };
+}
+
+/** Whether its days are done or it was called off, so running it again makes sense. */
+export const isOver = (ctx: Ctx, c: Challenge) => c.status !== "open" || dayNumber(c.startDate, c.timeZone, ctx.now()) > c.lengthDays;
+
+/** A finished challenge as the start of a new one. Dates, people, results and posts stay behind. */
+export async function challengeToCopy(ctx: Ctx, user: User, id: string) {
+  const { challenge: c, tasks: taskRows, perks: perkRows } = await challengeWords(ctx, user, id);
+  need(isOver(ctx, c), "You can copy a challenge once it's over.");
+  return {
+    key: c.id,
+    title: c.title,
+    summary: c.summary,
+    lengthDays: c.lengthDays,
+    timeZone: c.timeZone,
+    priceCents: c.priceCents,
+    cashBackCents: c.cashBackCents,
+    reward: c.reward,
+    rewardDetail: c.rewardDetail,
+    tasks: taskRows.map((t) => ({ title: t.title, proof: t.proof, guide: t.guide })),
+    perks: perkRows.map((p) => ({ title: p.title, points: p.points, detail: p.detail })),
+  };
 }
 
 /** Changes the words and nothing else: the price, cash back, dates, kind of proof and points stay as published. */

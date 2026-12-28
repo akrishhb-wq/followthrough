@@ -2,6 +2,7 @@
 export const RULES = {
   lengths: [7, 14, 21, 30],
   maxTasks: 3,
+  maxPerks: 3,
   /** Misses allowed in each block of seven days. */
   gracePerWeek: 1,
   reviewWindowHours: 72,
