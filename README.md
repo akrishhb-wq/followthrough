@@ -75,4 +75,5 @@ Payments are off until you turn them on. [docs/LAUNCH.md](docs/LAUNCH.md) has th
 - A website can't read Apple Health or Google Health Connect. People photograph their watch or tracker instead.
 - The camera has no upload button, but someone technical could still send a file directly. Code words, reused photo matching and review by people are what catch that.
 - The topic filter catches obvious wording, not every way of saying something. Look at new challenges yourself during a pilot.
+- Every page passes automatic accessibility checks, and proof can be sent with only a keyboard. Nobody has tried it with a real screen reader yet.
 - Stripe and Claude calls haven't been run against live accounts yet. Test both before launch.

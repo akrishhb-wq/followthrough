@@ -42,7 +42,7 @@ export default async function NewChallenge({ searchParams }: PageProps<"/creator
           {Array.from({ length: RULES.maxTasks }, (_, i) => {
             const t = template.tasks[i];
             const fields = (
-              <div className="stack">
+              <div className="stack" role="group" aria-label={`Task ${i + 1}`}>
                 <label className="field">Task<input name={`task${i}`} required={i === 0} maxLength={80} defaultValue={t?.title} /></label>
                 <label className="field">Proof<select name={`proof${i}`} defaultValue={t?.proof ?? "photo"}><option value="photo">Photo</option><option value="note">A few written sentences</option></select></label>
                 <label className="field">What should the proof show?<input name={`guide${i}`} required={i === 0} maxLength={200} defaultValue={t?.guide} /></label>
@@ -65,7 +65,7 @@ export default async function NewChallenge({ searchParams }: PageProps<"/creator
           {[0, 1].map((i) => (
             <details key={i}>
               <summary>Add a perk</summary>
-              <div className="stack">
+              <div className="stack" role="group" aria-label={`Perk ${i + 1}`}>
                 <label className="field">Perk<input name={`perk${i}`} maxLength={80} placeholder="10% off my course" /></label>
                 <label className="field">Points needed<input name={`points${i}`} type="number" min={10} max={5000} defaultValue={90} /></label>
                 <label className="field">How they claim it<input name={`detail${i}`} maxLength={500} placeholder="A link or a code" /></label>

@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState, useTransition } from "react";
 import { sendProof } from "@/app/actions";
+import { announce, useKeepPlace } from "./announcer";
 
 /** Live camera only. There is no file picker, so an old photo can't be chosen from the library. */
 export function Camera({ enrolmentId, taskId, day, codeWord, guide }: { enrolmentId: string; taskId: string; day: number; codeWord: string; guide: string }) {
@@ -10,7 +11,10 @@ export function Camera({ enrolmentId, taskId, day, codeWord, guide }: { enrolmen
   const [live, setLive] = useState(false);
   const [shot, setShot] = useState<{ blob: Blob; url: string } | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [used, setUsed] = useState(false);
   const [pending, start] = useTransition();
+  const box = useRef<HTMLDivElement>(null);
+  const keepPlace = useKeepPlace();
 
   const stop = () => {
     stream.current?.getTracks().forEach((track) => track.stop());
@@ -25,6 +29,7 @@ export function Camera({ enrolmentId, taskId, day, codeWord, guide }: { enrolmen
   useEffect(() => () => void (shot && URL.revokeObjectURL(shot.url)), [shot]);
 
   const open = async () => {
+    if (pending) return;
     setError(null);
     setShot(null);
     try {
@@ -46,6 +51,7 @@ export function Camera({ enrolmentId, taskId, day, codeWord, guide }: { enrolmen
     canvas.toBlob(
       (blob) => {
         if (!blob) return setError("That didn't work. Take it again.");
+        setUsed(true);
         setShot({ blob, url: URL.createObjectURL(blob) });
         stop();
       },
@@ -55,20 +61,22 @@ export function Camera({ enrolmentId, taskId, day, codeWord, guide }: { enrolmen
   };
 
   const send = () => {
-    if (!shot) return;
+    if (!shot || pending) return;
     const data = new FormData();
     data.set("enrolmentId", enrolmentId);
     data.set("taskId", taskId);
     data.set("day", String(day));
     data.set("photo", shot.blob, "proof.jpg");
+    keepPlace(box.current);
     start(async () => {
       const result = await sendProof(data);
       if (result?.error) setError(result.error);
+      else announce("Proof sent.");
     });
   };
 
   return (
-    <div className="proof">
+    <div className="proof" ref={box}>
       <p>Write these words on paper and get them in the photo:</p>
       <p className="code">{codeWord}</p>
       <p className="soft">{guide}</p>
@@ -84,13 +92,14 @@ export function Camera({ enrolmentId, taskId, day, codeWord, guide }: { enrolmen
         </div>
       )}
       {error && <p className="error" role="alert">{error}</p>}
+      {/* Each step replaces the last button, so focus moves to the new one. */}
       <div className="row">
-        {!live && !shot && <button type="button" className="button" onClick={open}>Open camera</button>}
-        {live && <button type="button" className="button" onClick={take}>Take photo</button>}
+        {!live && !shot && <button type="button" className="button" autoFocus={used} onClick={open}>Open camera</button>}
+        {live && <button type="button" className="button" autoFocus onClick={take}>Take photo</button>}
         {shot && (
           <>
-            <button type="button" className="button" onClick={send} disabled={pending}>{pending ? "Checking…" : "Send proof"}</button>
-            <button type="button" className="button plain" onClick={open} disabled={pending}>Take it again</button>
+            <button type="button" className="button" autoFocus onClick={send} aria-disabled={pending}>{pending ? "Checking…" : "Send proof"}</button>
+            <button type="button" className="button plain" onClick={open} aria-disabled={pending}>Take it again</button>
           </>
         )}
       </div>

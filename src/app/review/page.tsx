@@ -21,7 +21,7 @@ export default async function Review() {
             <li key={q.id} className="stack">
               <div className="stack tight"><h2>{q.task}</h2><p className="soft">{q.challenge}, day {q.day}. {q.guide}</p></div>
               <Evidence {...q} />
-              <Decide id={q.id} action={reviewPeer} yes="Looks right" no="Doesn't match" />
+              <Decide id={q.id} action={reviewPeer} yes="Looks right" no="Doesn't match" about={`${q.task}, day ${q.day}`} />
             </li>
           ))}
         </ul>

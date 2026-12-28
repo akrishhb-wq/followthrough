@@ -11,6 +11,8 @@
 * { box-sizing: border-box; min-width: 0; }
 html { -webkit-text-size-adjust: 100%; }
 body { margin: 0; background: var(--paper); color: var(--ink); font: 400 17px/1.55 "Schibsted Grotesk Variable", system-ui, sans-serif; min-height: 100dvh; display: flex; flex-direction: column; }
+#content { flex: 1; display: flex; flex-direction: column; }
+[tabindex="-1"]:focus { outline: none; }
 main { flex: 1; width: 100%; max-width: 1120px; margin: 0 auto; padding: 40px 20px 88px; }
 main.narrow { max-width: 660px; }
 h1, h2, h3 { line-height: 1.12; letter-spacing: -0.02em; margin: 0; text-wrap: balance; }
@@ -24,6 +26,8 @@ ul, ol { margin: 0; padding-left: 1.2em; }
 img { max-width: 100%; }
 :focus-visible { outline: 3px solid var(--red); outline-offset: 2px; }
 .sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+.skip { position: absolute; left: 12px; top: -80px; z-index: 1; padding: 12px 18px; background: var(--paper); font-weight: 650; }
+.skip:focus { top: 8px; }
 .soft { color: var(--soft); }
 .small { font-size: 15px; }
 .lead { font-size: 20px; line-height: 1.5; }
@@ -50,7 +54,7 @@ footer div { max-width: 1120px; margin: 0 auto; padding: 20px; display: flex; fl
 .button:hover { background: #3a3531; border-color: #3a3531; color: #fff; }
 .button.plain { background: none; color: var(--ink); }
 .button.plain:hover { background: var(--wash); }
-.button:disabled { opacity: 0.55; cursor: progress; }
+.button[aria-disabled="true"] { opacity: 0.55; cursor: progress; }
 .link { font: inherit; background: none; border: 0; padding: 0; min-height: 44px; color: inherit; text-decoration: underline; text-underline-offset: 3px; cursor: pointer; }
 .link:hover { color: var(--red-dark); }
 
@@ -118,3 +122,5 @@ tr.me td { font-weight: 750; }
 .prose h2 { margin-top: 26px; }
 details summary { cursor: pointer; font-weight: 650; min-height: 44px; display: flex; align-items: center; text-decoration: underline; text-underline-offset: 3px; }
 details[open] summary { margin-bottom: 10px; }
+/* High contrast settings drop our colours, so draw the marks and bars in the reader's own. */
+@media (forced-colors: active) { .calendar li svg path { stroke: CanvasText; } .bars i { background: CanvasText; forced-color-adjust: none; } }

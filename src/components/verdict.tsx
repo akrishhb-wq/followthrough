@@ -18,15 +18,15 @@ export function Evidence({ id, hasPhoto, note, codeWord }: { id: string; hasPhot
   );
 }
 
-export function Decide({ id, action, field, yes = "Approve", no = "Reject", optional }: { id: string; action: Action; field?: string; yes?: string; no?: string; optional?: boolean }) {
+export function Decide({ id, action, field, yes = "Approve", no = "Reject", about, optional }: { id: string; action: Action; field?: string; yes?: string; no?: string; about: string; optional?: boolean }) {
   return (
     <div className={field ? "verdict" : "row"}>
-      <ActionForm action={action} submit={yes} className={field && !optional ? "inline" : undefined}>
+      <ActionForm action={action} submit={yes} about={about} className={field && !optional ? "inline" : undefined}>
         <input type="hidden" name="id" value={id} />
         <input type="hidden" name="verdict" value="approve" />
         {field && !optional && <label className="field"><span className="sr">Reason</span><input name={field} required minLength={5} maxLength={300} placeholder="Why, in a few words" /></label>}
       </ActionForm>
-      <ActionForm action={action} submit={no} plain className={field ? "inline" : undefined}>
+      <ActionForm action={action} submit={no} about={about} plain className={field ? "inline" : undefined}>
         <input type="hidden" name="id" value={id} />
         <input type="hidden" name="verdict" value="reject" />
         {field && <label className="field"><span className="sr">Reason</span><input name={field} required minLength={5} maxLength={300} placeholder="Why, in a few words" /></label>}

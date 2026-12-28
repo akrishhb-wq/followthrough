@@ -67,7 +67,7 @@ export default async function Dashboard({ params }: PageProps<"/creator/[id]">) 
                     <p><strong>{q.name}</strong>, day {q.day}: {q.task}. {q.route === "peers" && <span className="soft">Participants are checking this too.</span>}</p>
                     {q.flags.map((f) => <p key={f} className="error">{f}</p>)}
                     <Evidence {...q} />
-                    <Decide id={q.id} action={reviewAsCreator} field="reason" optional />
+                    <Decide id={q.id} action={reviewAsCreator} field="reason" optional about={`${q.name}, day ${q.day}`} />
                   </li>
                 ))}
               </ul>
@@ -80,7 +80,7 @@ export default async function Dashboard({ params }: PageProps<"/creator/[id]">) 
                 <h2>People</h2>
                 <a href={`/api/people/${challenge.id}`}>Download as CSV</a>
               </div>
-              <div className="scroll">
+              <div className="scroll" role="region" aria-label="People" tabIndex={0}>
                 <table>
                   <thead><tr><th>Name</th><th>Standing</th><th className="r">Days done</th><th className="r">Streak</th></tr></thead>
                   <tbody>{d.people.slice(0, 100).map((p) => <tr key={p.enrolmentId}><td>{p.name}</td><td>{standingWord(p)}</td><td className="r">{p.daysDone}</td><td className="r">{p.streak}</td></tr>)}</tbody>
