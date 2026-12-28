@@ -7,6 +7,7 @@ import { screen } from "@/lib/screening";
 import { addDays, dayNumber, isDate, isTimeZone, localDate } from "@/lib/time";
 import { stillHere } from "./auth";
 import type { Ctx } from "./context";
+import type { Db } from "./db";
 import { need, UserError } from "./errors";
 import { auditLog, challenges, enrolments, nudges, perks, tasks, users, type Challenge, type User } from "./schema";
 import { refundEnrolment, runLedger } from "./settlement";
@@ -27,19 +28,34 @@ export const challengeInput = z.object({
 });
 export type ChallengeInput = z.infer<typeof challengeInput>;
 
+export const wordsInput = challengeInput.pick({ title: true, summary: true, reward: true, rewardDetail: true }).extend({
+  tasks: z.array(challengeInput.shape.tasks.element.omit({ proof: true }).extend({ id: z.string() })),
+  perks: z.array(challengeInput.shape.perks.element.omit({ points: true }).extend({ id: z.string() })),
+});
+export type WordsInput = z.infer<typeof wordsInput>;
+
 const FIELD_NAMES: Record<string, string> = {
   title: "title", summary: "summary", lengthDays: "length", startDate: "start date", timeZone: "time zone",
   priceCents: "price", cashBackCents: "cash back", reward: "reward", rewardDetail: "reward details", tasks: "daily tasks", perks: "points perks",
 };
 
-/** Publishes a challenge. Nothing about it can change afterwards, so the reward is fixed before day 1. */
+function read<T>(schema: z.ZodType<T>, raw: unknown): T {
+  const parsed = schema.safeParse(raw);
+  if (parsed.success) return parsed.data;
+  const field = String(parsed.error.issues[0]?.path[0] ?? "");
+  throw new UserError(`Check the ${FIELD_NAMES[field] ?? "form"}. Something is missing or too long.`);
+}
+
+/** The rules every published word has to pass, first time or edited. */
+function checkWords(words: Omit<WordsInput, "tasks" | "perks"> & { tasks: { title: string; guide: string }[]; perks: { title: string; detail: string }[] }, price: { priceCents: number; cashBackCents: number }): void {
+  need(price.priceCents === 0 || price.cashBackCents > 0 || words.reward, "Add a finisher reward. It's the reason people pay to follow through.");
+  const issues = screen(words.title, words.summary, words.reward, words.rewardDetail, ...words.tasks.flatMap((t) => [t.title, t.guide]), ...words.perks.flatMap((p) => [p.title, p.detail]));
+  if (issues.length) throw new UserError(issues.map((i) => `${i.message} (“${i.match}”)`).join(" "));
+}
+
+/** Publishes a challenge. Only its words can change afterwards, and only until someone joins. */
 export async function createChallenge(ctx: Ctx, creator: User, raw: unknown): Promise<Challenge> {
-  const parsed = challengeInput.safeParse(raw);
-  if (!parsed.success) {
-    const field = String(parsed.error.issues[0]?.path[0] ?? "");
-    throw new UserError(`Check the ${FIELD_NAMES[field] ?? "form"}. Something is missing or too long.`);
-  }
-  const input = parsed.data;
+  const input = read(challengeInput, raw);
   need(creator.name, "Add your name first, so people know who is running this.");
   const today = localDate(ctx.now(), input.timeZone);
   need(input.startDate > today, "Pick a start date from tomorrow onwards.");
@@ -47,9 +63,7 @@ export async function createChallenge(ctx: Ctx, creator: User, raw: unknown): Pr
   const feeBps = ctx.env.feeBps;
   const problem = pricingProblem({ priceCents: input.priceCents, feeBps, cashBackCents: input.cashBackCents });
   if (problem) throw new UserError(problem);
-  need(input.priceCents === 0 || input.cashBackCents > 0 || input.reward, "Add a finisher reward. It's the reason people pay to follow through.");
-  const issues = screen(input.title, input.summary, input.reward, input.rewardDetail, ...input.tasks.flatMap((t) => [t.title, t.guide]), ...input.perks.flatMap((p) => [p.title, p.detail]));
-  if (issues.length) throw new UserError(issues.map((i) => `${i.message} (“${i.match}”)`).join(" "));
+  checkWords(input, input);
   if (input.priceCents > 0) {
     need(ctx.payments, "Paid challenges aren't open yet. You can run this one for free with points.");
     need(creator.payoutsReady, "Set up payouts first, so your share has somewhere to go.");
@@ -65,6 +79,47 @@ export async function createChallenge(ctx: Ctx, creator: User, raw: unknown): Pr
     return challenge!;
   });
 }
+
+const LOCKED = "Someone has joined or started to, so the words are locked.";
+
+/** Anyone at all, even someone who left or is still paying, agreed to the words as they were. */
+const untouched = async (db: Db, challengeId: string) => !(await db.select({ id: enrolments.id }).from(enrolments).where(eq(enrolments.challengeId, challengeId)).limit(1)).length;
+
+export const canEditWords = async (ctx: Ctx, challenge: Challenge) => joinable(ctx, challenge) && untouched(ctx.db, challenge.id);
+
+/** The creator's own copy, with the parts only finishers see. */
+export async function challengeWords(ctx: Ctx, user: User, id: string) {
+  const challenge = await ownedChallenge(ctx, user, id);
+  const [taskRows, perkRows] = await Promise.all([
+    ctx.db.select().from(tasks).where(eq(tasks.challengeId, id)).orderBy(asc(tasks.position)),
+    ctx.db.select().from(perks).where(eq(perks.challengeId, id)).orderBy(asc(perks.points)),
+  ]);
+  return { challenge, tasks: taskRows, perks: perkRows };
+}
+
+/** Changes the words and nothing else: the price, cash back, dates, kind of proof and points stay as published. */
+export async function editWords(ctx: Ctx, user: User, id: string, raw: unknown): Promise<void> {
+  const words = read(wordsInput, raw);
+  await ctx.db.transaction(async (tx) => {
+    // Joining takes a share of this lock, so nobody can join between the check and the change.
+    const [challenge] = await tx.select().from(challenges).where(and(eq(challenges.id, id), eq(challenges.creatorId, user.id))).for("update");
+    need(challenge, "You can only manage your own challenges.");
+    need(joinable(ctx, challenge), "This challenge isn't taking new people, so its words are locked.");
+    need(await untouched(tx, id), LOCKED);
+    checkWords(words, challenge);
+    const { tasks: taskWords, perks: perkWords, ...fields } = words;
+    // Every row, once each, so nothing is left unchecked or belongs to another challenge.
+    const same = (rows: { id: string }[], given: { id: string }[]) => rows.length === given.length && rows.every((r) => given.some((g) => g.id === r.id));
+    const [taskRows, perkRows] = [await tx.select({ id: tasks.id }).from(tasks).where(eq(tasks.challengeId, id)), await tx.select({ id: perks.id }).from(perks).where(eq(perks.challengeId, id))];
+    need(same(taskRows, taskWords) && same(perkRows, perkWords), "This page is out of date. Reload it and try again.");
+    for (const { id: taskId, title, guide } of taskWords) await tx.update(tasks).set({ title, guide }).where(eq(tasks.id, taskId));
+    for (const { id: perkId, title, detail } of perkWords) await tx.update(perks).set({ title, detail }).where(eq(perks.id, perkId));
+    await tx.update(challenges).set({ ...fields, editedAt: ctx.now() }).where(eq(challenges.id, id));
+  });
+}
+
+/** Which version of the words someone is looking at. */
+export const wordsVersion = (c: Pick<Challenge, "editedAt">) => c.editedAt?.toISOString() ?? "";
 
 export const cashBackLimit = (ctx: Ctx, priceCents: number) => maxCashBack(priceCents, ctx.env.feeBps);
 

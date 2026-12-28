@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import { eq, sql } from "drizzle-orm";
 import { requestCode } from "@/server/auth";
 import { creatorVerdict, photoFor, submitProof } from "@/server/checkins";
+import { challengeWords, editWords, wordsVersion } from "@/server/challenges";
 import { openDb } from "@/server/db";
 import { sendEmails } from "@/server/emails";
 import { confirmPayment, join } from "@/server/enrolments";
@@ -52,6 +53,20 @@ describe.skipIf(!url)("on a real Postgres server", () => {
     // A run that finds every row taken stops early, so finish off anything left.
     await sendEmails(w.ctx);
     expect(w.mail.map((m) => m.to).sort()).toEqual(["ann@example.com", "bob@example.com", "cat@example.com"]);
+  });
+  it("never lets someone join on words that change at the same moment", async () => {
+    const db = await openDb(url);
+    await db.execute(sql`truncate users, login_codes, challenges, audit_log cascade`);
+    const w = await world({ db });
+    for (let i = 0; i < 10; i++) {
+      const c = await w.challenge();
+      const person = await w.person(`P${i}`);
+      const { tasks } = await challengeWords(w.ctx, w.creator, c.id);
+      const edit = () => editWords(w.ctx, w.creator, c.id, { title: "New title", summary: "New words.", reward: "", rewardDetail: "", tasks, perks: [] });
+      const enter = () => join(w.ctx, person, { challengeId: c.id, acceptedRules: true, adult: true, version: wordsVersion(c) });
+      const results = await Promise.allSettled(i % 2 ? [edit(), enter()] : [enter(), edit()]);
+      expect(results.filter((r) => r.status === "fulfilled")).toHaveLength(1);
+    }
   });
   it("runs a challenge correctly when requests arrive together", async () => {
     const db = await openDb(url);

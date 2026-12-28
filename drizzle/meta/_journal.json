@@ -29,6 +29,13 @@
       "when": 1798287883576,
       "tag": "0003_account_deletion",
       "breakpoints": true
+    },
+    {
+      "idx": 4,
+      "version": "7",
+      "when": 1798468188337,
+      "tag": "0004_word_edits",
+      "breakpoints": true
     }
   ]
 }

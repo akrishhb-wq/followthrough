@@ -6,7 +6,7 @@ import { dayNumber } from "@/lib/time";
 import { stillHere } from "./auth";
 import type { Ctx } from "./context";
 import { need } from "./errors";
-import { joinable } from "./challenges";
+import { joinable, wordsVersion } from "./challenges";
 import { refundEnrolment, runLedger } from "./settlement";
 import type { PaidCheckout } from "./payments";
 import { appeals, auditLog, challenges, checkins, enrolments, ledger, nudges, perks, reviews, tasks, users, type Challenge, type Enrolment, type User } from "./schema";
@@ -14,7 +14,7 @@ import { appeals, auditLog, challenges, checkins, enrolments, ledger, nudges, pe
 export async function join(
   ctx: Ctx,
   user: User,
-  input: { challengeId: string; acceptedRules: boolean; adult: boolean; invite?: string },
+  input: { challengeId: string; acceptedRules: boolean; adult: boolean; invite?: string; /** The version of the words they read. */ version?: string },
 ): Promise<{ enrolment: Enrolment; checkoutUrl: string | null }> {
   const [challenge] = await ctx.db.select().from(challenges).where(eq(challenges.id, input.challengeId));
   need(challenge && joinable(ctx, challenge), "This challenge isn't taking new people.");
@@ -41,6 +41,10 @@ export async function join(
   };
   const [enrolment] = await ctx.db.transaction(async (tx) => {
     await stillHere(tx, user);
+    // Held until this place exists, so the challenge can't be edited or cancelled in between.
+    const [current] = await tx.select().from(challenges).where(eq(challenges.id, challenge.id)).for("share");
+    need(current && joinable(ctx, current), "This challenge isn't taking new people.");
+    need(wordsVersion(current) === (input.version ?? wordsVersion(challenge)), "The creator just changed the wording. Reload the page and read it again before you join.");
     return tx
       .insert(enrolments)
       .values({ ...values, challengeId: challenge.id, userId: user.id, inviteCode, createdAt: now })

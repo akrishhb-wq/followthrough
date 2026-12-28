@@ -65,6 +65,8 @@ export const challenges = pgTable(
     /** Link or code shown only to finishers. */
     rewardDetail: text("reward_detail").notNull().default(""),
     status: text("status", { enum: ["open", "cancelled", "settled"] }).notNull().default("open"),
+    /** When the words last changed. Someone joining has to have seen this version. */
+    editedAt: at("edited_at"),
     createdAt: createdAt(),
   },
   (t) => [
