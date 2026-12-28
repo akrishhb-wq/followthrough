@@ -8,7 +8,7 @@ import { rewardText } from "@/components/challenge-list";
 import { money, plural, shortDate } from "@/lib/format";
 import { RULES } from "@/lib/rules";
 import { addDays } from "@/lib/time";
-import { challengeBySlug, joinable } from "@/server/challenges";
+import { challengeBySlug, joinable, wordsVersion } from "@/server/challenges";
 import { enrolments } from "@/server/schema";
 import { ctx, currentUser } from "@/server/session";
 
@@ -86,6 +86,7 @@ export default async function ChallengePage({ params, searchParams }: PageProps<
           <ActionForm action={joinChallenge} submit={paid ? `Pay ${money(challenge.priceCents)} and join` : "Join for free"}>
             <input type="hidden" name="challengeId" value={challenge.id} />
             <input type="hidden" name="invite" value={invite} />
+            <input type="hidden" name="version" value={wordsVersion(challenge)} />
             {invite && <p className="note">You&apos;re joining with a friend. You&apos;ll see each other&apos;s streaks.</p>}
             <ul className="small">
               <li>Send proof every day before midnight. You can miss one day in every seven.</li>

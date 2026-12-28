@@ -8,7 +8,7 @@ import { eq } from "drizzle-orm";
 import { deleteAccount } from "@/server/account";
 import { appealProof, decideAppeal, decideAudit, requestRefund } from "@/server/appeals";
 import { endSession, requestCode, verifyCode } from "@/server/auth";
-import { cancelChallenge, createChallenge, postNudge } from "@/server/challenges";
+import { cancelChallenge, createChallenge, editWords, postNudge } from "@/server/challenges";
 import { saveTimeZone, setReminders, stopByToken } from "@/server/reminders";
 import { creatorVerdict, peerVerdict, submitProof } from "@/server/checkins";
 import type { Ctx } from "@/server/context";
@@ -116,7 +116,7 @@ export async function stopReminders(form: FormData): Promise<ActionResult> {
 export async function joinChallenge(form: FormData): Promise<ActionResult> {
   let to = "";
   const result = await asUser(async (c, user) => {
-    const { enrolment, checkoutUrl } = await join(c, user, { challengeId: text(form, "challengeId"), acceptedRules: form.has("rules"), adult: form.has("adult"), invite: text(form, "invite") || undefined });
+    const { enrolment, checkoutUrl } = await join(c, user, { challengeId: text(form, "challengeId"), acceptedRules: form.has("rules"), adult: form.has("adult"), invite: text(form, "invite") || undefined, version: text(form, "version") });
     to = checkoutUrl ?? `/e/${enrolment.id}`;
   });
   if (result?.ok) redirect(to);
@@ -179,6 +179,24 @@ export async function publish(form: FormData): Promise<ActionResult> {
     to = `/creator/${challenge.id}`;
   });
   if (result?.ok) redirect(to);
+  return result;
+}
+
+export async function saveWords(form: FormData): Promise<ActionResult> {
+  const id = text(form, "id");
+  const result = await asUser((c, user) => {
+    const all = (name: string) => form.getAll(name).map(String);
+    const [taskTitles, guides, perkTitles, details] = [all("taskTitle"), all("guide"), all("perkTitle"), all("detail")];
+    return editWords(c, user, id, {
+      title: text(form, "title"),
+      summary: text(form, "summary"),
+      reward: text(form, "reward"),
+      rewardDetail: text(form, "rewardDetail"),
+      tasks: all("taskId").map((taskId, i) => ({ id: taskId, title: taskTitles[i], guide: guides[i] })),
+      perks: all("perkId").map((perkId, i) => ({ id: perkId, title: perkTitles[i], detail: details[i] })),
+    });
+  });
+  if (result?.ok) redirect(`/creator/${id}`);
   return result;
 }
 

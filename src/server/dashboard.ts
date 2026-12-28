@@ -2,7 +2,7 @@ import { and, desc, eq, sql } from "drizzle-orm";
 import { split } from "@/lib/money";
 import { dayNumber } from "@/lib/time";
 import { creatorQueue } from "./checkins";
-import { ownedChallenge } from "./challenges";
+import { canEditWords, ownedChallenge } from "./challenges";
 import type { Ctx } from "./context";
 import { standings } from "./enrolments";
 import { auditLog, challenges, checkins, enrolments, ledger, nudges, type User } from "./schema";
@@ -21,12 +21,13 @@ export async function creatorChallenges(ctx: Ctx, user: User) {
 
 export async function dashboard(ctx: Ctx, user: User, challengeId: string) {
   const challenge = await ownedChallenge(ctx, user, challengeId);
-  const [people, queue, posts, money, flagged] = await Promise.all([
+  const [people, queue, posts, money, flagged, editable] = await Promise.all([
     standings(ctx, challenge),
     creatorQueue(ctx, challengeId),
     ctx.db.select().from(nudges).where(eq(nudges.challengeId, challengeId)).orderBy(desc(nudges.createdAt)),
     ctx.db.select({ kind: ledger.kind, cents: sql<number>`coalesce(sum(${ledger.amountCents}), 0)::int` }).from(ledger).innerJoin(enrolments, eq(enrolments.id, ledger.enrolmentId)).where(eq(enrolments.challengeId, challengeId)).groupBy(ledger.kind),
     ctx.db.select({ n: sql<number>`count(*)::int` }).from(checkins).innerJoin(enrolments, eq(enrolments.id, checkins.enrolmentId)).where(and(eq(enrolments.challengeId, challengeId), sql`cardinality(${checkins.flags}) > 0`)),
+    canEditWords(ctx, challenge),
   ]);
   const today = dayNumber(challenge.startDate, challenge.timeZone, ctx.now());
   const elapsed = Math.min(Math.max(today, 0), challenge.lengthDays);
@@ -42,6 +43,7 @@ export async function dashboard(ctx: Ctx, user: User, challengeId: string) {
   const onTrack = people.filter((p) => p.onTrack).length;
   return {
     challenge,
+    editable,
     today,
     people,
     queue,

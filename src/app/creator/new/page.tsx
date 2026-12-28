@@ -21,14 +21,14 @@ export default async function NewChallenge({ searchParams }: PageProps<"/creator
     <main className="narrow stack" style={{ gap: 32 }}>
       <header className="stack">
         <h1>New challenge</h1>
-        <p>Start from a template and change anything. Once it&apos;s published it&apos;s locked, so people get exactly what they joined for.</p>
+        <p>Start from a template and change anything. Once someone joins it&apos;s locked, so people get exactly what they joined for.</p>
         <nav aria-label="Templates" className="row">
           {TEMPLATES.map((t) => <Link key={t.key} href={`/creator/new?template=${t.key}`} aria-current={t === template ? "page" : undefined} style={{ fontWeight: t === template ? 750 : 450 }}>{t.title}</Link>)}
         </nav>
         {c.payments && !user.payoutsReady && <p className="note">To charge for this, <Link href="/creator">set up payouts</Link> first. Or run it free now.</p>}
       </header>
       {/* The key resets the fields when the template changes. */}
-      <ActionForm key={template.key} action={publish} submit="Publish challenge" confirm="Publish? The task, price and reward can't be changed afterwards.">
+      <ActionForm key={template.key} action={publish} submit="Publish challenge" confirm="Publish? The dates, price and cash back can't be changed afterwards. The words can, until someone joins.">
         <label className="field">Title<input name="title" required maxLength={80} defaultValue={template.title} /></label>
         <label className="field">What is it?<textarea name="summary" required maxLength={400} defaultValue={template.summary} /><span className="hint">Say what people will do. Don&apos;t promise health, weight or income results.</span></label>
         <div className="cols">

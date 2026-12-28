@@ -14,7 +14,7 @@ What the app still lacks, in order. Tick an item only when it works and is teste
 
 ## Creators
 
-- [ ] Edit a challenge's words before anyone joins
+- [x] Edit a challenge's words before anyone joins
 - [ ] Copy a finished challenge into a new one
 - [ ] Interest list for a challenge that is full or already started
 - [ ] Finish rate and drop-off day on the dashboard

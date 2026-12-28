@@ -34,6 +34,7 @@ export default async function Dashboard({ params }: PageProps<"/creator/[id]">) 
         <div className="row">
           <CopyLink url={`${c.env.appUrl}/c/${challenge.slug}`} label="Copy link for followers" />
           <Link href={`/c/${challenge.slug}`}>See the public page</Link>
+          {d.editable && <Link href={`/creator/${challenge.id}/edit`}>Edit the words</Link>}
         </div>
       </header>
 

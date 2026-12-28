@@ -20,7 +20,7 @@ Open http://localhost:3000 and sign in as `sam@example.com` (in a challenge) or 
 
 ## How it works
 
-1. A creator picks a template, up to three daily tasks, a price and a finisher reward. Publishing locks all of it.
+1. A creator picks a template, up to three daily tasks, a price and a finisher reward. Publishing locks everything but the words, and those lock once someone joins or starts to.
 2. Followers pay through Stripe Checkout, or join free challenges for points.
 3. Each day they take a photo in the app showing two code words that are new for each person and day, or write a short note.
 4. Claude checks the proof. It can approve, but it can't reject. Anything unclear goes to three participants outside the person's friend group, or to the creator.
@@ -43,7 +43,7 @@ If people who drop out pay the people who finish, it looks like betting in Austr
 
 - `split()` in [`src/lib/money.ts`](src/lib/money.ts) takes one person's payment and whether they finished. It has no way to receive a total or anyone else's result.
 - Cash back can't be more than the creator's share of that same payment, or $100. A database constraint enforces the first limit too.
-- Rewards are fixed at publishing. There are no draws, and rank never affects a reward.
+- Cash back is fixed at publishing, and the wording of any other reward locks once someone joins. There are no draws, and rank never affects a reward.
 
 ## Where things are
 
