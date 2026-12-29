@@ -22,7 +22,7 @@ What the app still lacks, in order. Tick an item only when it works and is teste
 
 ## Running it
 
-- [ ] Sitemap, robots file and link previews for challenge pages
+- [x] Sitemap, robots file and link previews for challenge pages
 - [ ] Home screen install on phones
 - [ ] Long lists split into pages, tested with 5,000 people
 

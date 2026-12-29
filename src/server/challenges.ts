@@ -1,5 +1,5 @@
 import { randomBytes } from "node:crypto";
-import { and, asc, count, eq, gte, inArray, sql } from "drizzle-orm";
+import { and, asc, count, desc, eq, gte, inArray, sql } from "drizzle-orm";
 import { z } from "zod";
 import { maxCashBack, pricingProblem } from "@/lib/money";
 import { RULES } from "@/lib/rules";
@@ -176,6 +176,11 @@ export async function openChallenges(ctx: Ctx, limit = 12) {
     .orderBy(asc(challenges.startDate))
     .limit(limit);
   return rows.filter((r) => joinable(ctx, r.challenge));
+}
+
+/** Challenges search engines should know about: anything open or running. */
+export async function listedChallenges(ctx: Ctx, limit = 5000) {
+  return ctx.db.select({ slug: challenges.slug, editedAt: challenges.editedAt, createdAt: challenges.createdAt }).from(challenges).where(eq(challenges.status, "open")).orderBy(desc(challenges.startDate)).limit(limit);
 }
 
 export async function ownedChallenge(ctx: Ctx, user: User, id: string): Promise<Challenge> {

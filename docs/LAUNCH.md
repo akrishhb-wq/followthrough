@@ -38,6 +38,7 @@ Resend's free plan stops at 100 emails a day, sign in codes and results included
 
 4. Deploy. Migrations run during the build. `/api/health` should say `{"ok":true}`.
 5. Run one short challenge with friends from start to finish.
+6. When you want to be found, give `https://your-domain/sitemap.xml` to Google Search Console. A demo site asks search engines not to list it.
 
 ## Turn on payments
 

@@ -15,7 +15,12 @@ import { ctx, currentUser } from "@/server/session";
 
 export async function generateMetadata({ params }: PageProps<"/c/[slug]">): Promise<Metadata> {
   const found = await challengeBySlug(await ctx(), (await params).slug);
-  return found ? { title: found.challenge.title, description: `${found.challenge.summary} Finishers get: ${rewardText(found.challenge)}.` } : {};
+  if (!found) return {};
+  const { title, summary, slug, status } = found.challenge;
+  const description = `${summary} Finishers get: ${rewardText(found.challenge)}.`;
+  // The address without a friend's invite code, which is only for the person they sent it to.
+  const url = `/c/${slug}`;
+  return { title, description, alternates: { canonical: url }, openGraph: { siteName: "Followthrough", type: "website", title, description, url }, ...(status === "cancelled" ? { robots: { index: false } } : {}) };
 }
 
 export default async function ChallengePage({ params, searchParams }: PageProps<"/c/[slug]">) {

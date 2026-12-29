@@ -28,6 +28,12 @@ export function plural(n: number, one: string, many = `${one}s`): string {
 /** For emails, where a line break in someone's title could pass for our own words. */
 export const oneLine = (value: string) => value.replace(/\s+/g, " ").trim();
 
+/** Shortens text for a space that can't grow. */
+export function cut(value: string, max: number): string {
+  const letters = Array.from(oneLine(value));
+  return letters.length <= max ? letters.join("") : `${letters.slice(0, max - 1).join("").trimEnd()}…`;
+}
+
 export function percent(part: number, whole: number): string {
   return whole ? `${Math.round((part / whole) * 100)}%` : "–";
 }
