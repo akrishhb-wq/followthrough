@@ -1,4 +1,5 @@
 import { expect, test } from "@playwright/test";
+import { strFromU8, unzipSync } from "fflate";
 import { check } from "./check";
 import { signIn } from "./sign-in";
 
@@ -60,4 +61,47 @@ test("a creator fixes the words, gets locked once someone joins, and runs it aga
   await expect(page).not.toHaveURL(new RegExp(`${dashboard}|/new`));
   await expect(page.getByRole("heading", { name: "No phone before 9" })).toBeVisible();
   await expect(page.getByText(/^Starts/)).toBeVisible();
+});
+
+test("someone too late asks to hear about the next one, and the creator runs it again @phone", async ({ page, browser }) => {
+  page.on("dialog", (d) => d.accept());
+  const tag = `${test.info().project.name}-${Date.now()}`;
+  await signIn(page, `again-${tag}@example.com`, "Rae");
+  await page.goto("/creator/new?template=mornings");
+  await page.getByRole("button", { name: "Publish challenge" }).click();
+  await expect(page).toHaveURL(/\/creator\/[0-9a-f-]{36}$/);
+  const dashboard = page.url();
+  const shared = (await page.getByRole("link", { name: "See the public page" }).getAttribute("href"))!;
+  await page.getByText("Cancel this challenge").click();
+  await page.getByRole("button", { name: "Cancel challenge" }).click();
+  await expect(page.getByText(/^Cancelled/)).toBeVisible();
+
+  const other = await browser.newContext();
+  const late = await other.newPage();
+  await late.goto(shared);
+  await expect(late.getByRole("link", { name: "Sign in to hear about the next one" })).toBeVisible();
+  await signIn(late, `late-${tag}@example.com`, "Lou");
+  await late.goto(shared);
+  await late.getByRole("button", { name: "Email me if it runs again" }).click();
+  await expect(late.getByText("We'll email you once if Rae runs it again.")).toBeVisible();
+  await expect(late.getByRole("status")).toHaveText(/You're on the list\./);
+  await check(late, shared);
+  await late.getByRole("button", { name: "Take me off the list" }).click();
+  await late.getByRole("button", { name: "Email me if it runs again" }).click();
+  await expect(late.getByRole("button", { name: "Take me off the list" })).toBeVisible();
+
+  await page.goto(dashboard);
+  await expect(page.getByText("1 person wants to hear when you run it again.")).toBeVisible();
+  await page.getByRole("link", { name: "Run it again" }).click();
+  await page.getByLabel("Title").fill("Phone free mornings");
+  await page.getByRole("button", { name: "Publish challenge" }).click();
+  await expect(page.getByRole("heading", { name: "Phone free mornings" })).toBeVisible();
+  await page.goto(dashboard);
+  await expect(page.getByText(/to hear when you run it again/)).toHaveCount(0);
+
+  await late.goto(shared);
+  await expect(late.getByRole("button", { name: "Email me if it runs again" })).toBeVisible();
+  const files = unzipSync(new Uint8Array(await (await late.request.get("/api/export")).body()));
+  expect(JSON.parse(strFromU8(files["data.json"]!)).emails).toMatchObject([{ subject: "Running again: Phone free mornings" }]);
+  await other.close();
 });

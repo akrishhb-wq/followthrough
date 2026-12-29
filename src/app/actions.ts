@@ -15,6 +15,7 @@ import { creatorVerdict, peerVerdict, submitProof } from "@/server/checkins";
 import type { Ctx } from "@/server/context";
 import { sendEmails } from "@/server/emails";
 import { join, leave, setShared } from "@/server/enrolments";
+import { askToHear, stopAsking } from "@/server/interest";
 import { need, UserError } from "@/server/errors";
 import { users, type User } from "@/server/schema";
 import { ctx, currentUser, safePath, SESSION_COOKIE } from "@/server/session";
@@ -124,6 +125,8 @@ export async function joinChallenge(form: FormData): Promise<ActionResult> {
   return result;
 }
 
+export const interest = async (form: FormData) => asUser((c, user) => (text(form, "on") === "1" ? askToHear : stopAsking)(c, user, text(form, "id")));
+
 export async function sendProof(form: FormData): Promise<ActionResult> {
   return asUser(async (c, user) => {
     const photo = form.get("photo");
@@ -176,7 +179,8 @@ export async function publish(form: FormData): Promise<ActionResult> {
       rewardDetail: text(form, "rewardDetail"),
       tasks: items(RULES.maxTasks, (i) => (text(form, `task${i}`).trim() ? { title: text(form, `task${i}`), proof: text(form, `proof${i}`), guide: text(form, `guide${i}`) } : null)),
       perks: items(RULES.maxPerks, (i) => (text(form, `perk${i}`).trim() ? { title: text(form, `perk${i}`), points: Number(text(form, `points${i}`)), detail: text(form, `detail${i}`) } : null)),
-    });
+    }, text(form, "from") || undefined);
+    after(() => sendEmails(c, Date.now() + 20_000));
     to = `/creator/${challenge.id}`;
   });
   if (result?.ok) redirect(to);

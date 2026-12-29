@@ -2,13 +2,14 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { and, eq } from "drizzle-orm";
-import { joinChallenge } from "@/app/actions";
+import { interest, joinChallenge } from "@/app/actions";
 import { ActionForm } from "@/components/action-form";
 import { rewardText } from "@/components/challenge-list";
 import { money, plural, shortDate } from "@/lib/format";
 import { RULES } from "@/lib/rules";
 import { addDays } from "@/lib/time";
-import { challengeBySlug, joinable, wordsVersion } from "@/server/challenges";
+import { challengeBySlug, isOver, joinable, wordsVersion } from "@/server/challenges";
+import { isInterested } from "@/server/interest";
 import { enrolments } from "@/server/schema";
 import { ctx, currentUser } from "@/server/session";
 
@@ -21,9 +22,11 @@ export default async function ChallengePage({ params, searchParams }: PageProps<
   const [c, user, { slug }, query] = await Promise.all([ctx(), currentUser(), params, searchParams]);
   const found = await challengeBySlug(c, slug);
   if (!found) notFound();
-  const { challenge, creator, tasks, perks, joined } = found;
+  const { challenge, creator, creatorGone, tasks, perks, joined } = found;
   const invite = typeof query.with === "string" ? query.with : "";
   const [place] = user ? await c.db.select().from(enrolments).where(and(eq(enrolments.challengeId, challenge.id), eq(enrolments.userId, user.id))) : [];
+  const open = joinable(c, challenge);
+  const listed = user && !open ? await isInterested(c, user, challenge.id) : false;
   const paid = challenge.priceCents > 0;
   const here = `/c/${slug}${invite ? `?with=${encodeURIComponent(invite)}` : ""}`;
 
@@ -72,12 +75,25 @@ export default async function ChallengePage({ params, searchParams }: PageProps<
         </dl>
         {place?.status === "active" ? (
           <div><Link className="button" href={`/e/${place.id}`}>Open your challenge</Link></div>
-        ) : place?.status === "refunded" ? (
-          <p className="note">You left this challenge and your payment was refunded.</p>
-        ) : !joinable(c, challenge) ? (
-          <p className="note">This challenge isn&apos;t taking new people.</p>
         ) : user?.id === challenge.creatorId ? (
           <div><Link className="button" href={`/creator/${challenge.id}`}>Open your dashboard</Link></div>
+        ) : !open ? (
+          <section className="stack">
+            <p className="note">{challenge.status === "cancelled" ? "This challenge was cancelled." : isOver(c, challenge) ? "This challenge is over." : "This challenge has started."}</p>
+            {creatorGone ? null : !user?.name ? (
+              <div><Link className="button" href={`/login?next=${encodeURIComponent(here)}`}>Sign in to hear about the next one</Link></div>
+            ) : (
+              <>
+                {listed && <p>We&apos;ll email you once if {creator} runs it again.</p>}
+                <ActionForm key={String(listed)} action={interest} submit={listed ? "Take me off the list" : "Email me if it runs again"} plain={listed} said={listed ? "You're off the list." : "You're on the list."}>
+                  <input type="hidden" name="id" value={challenge.id} />
+                  <input type="hidden" name="on" value={listed ? "0" : "1"} />
+                </ActionForm>
+              </>
+            )}
+          </section>
+        ) : place?.status === "refunded" ? (
+          <p className="note">You left this challenge and your payment was refunded.</p>
         ) : paid && !c.payments ? (
           <p className="note">Payments aren&apos;t open yet. Check back soon.</p>
         ) : !user?.name ? (

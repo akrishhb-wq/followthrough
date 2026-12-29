@@ -43,6 +43,7 @@ export default async function NewChallenge({ searchParams }: PageProps<"/creator
       </header>
       {/* The key resets the fields when the starting point changes. */}
       <ActionForm key={start.key} action={publish} submit="Publish challenge" confirm="Publish? The dates, price and cash back can't be changed afterwards. The words can, until someone joins.">
+        {from && <input type="hidden" name="from" value={from} />}
         <label className="field">Title<input name="title" required maxLength={80} defaultValue={start.title} /></label>
         <label className="field">What is it?<textarea name="summary" required maxLength={400} defaultValue={start.summary} /><span className="hint">Say what people will do. Don&apos;t promise health, weight or income results.</span></label>
         <div className="cols">

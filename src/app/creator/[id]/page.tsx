@@ -38,6 +38,7 @@ export default async function Dashboard({ params }: PageProps<"/creator/[id]">) 
           {d.editable && <Link href={`/creator/${challenge.id}/edit`}>Edit the words</Link>}
           {isOver(c, challenge) && <Link href={`/creator/new?from=${challenge.id}`}>Run it again</Link>}
         </div>
+        {d.interested > 0 && <p>{plural(d.interested, "person wants", "people want")} to hear when you run it again. We&apos;ll email them when you do.</p>}
       </header>
 
       <dl className="figures">
