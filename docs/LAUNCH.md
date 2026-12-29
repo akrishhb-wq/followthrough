@@ -57,4 +57,4 @@ Resend's free plan stops at 100 emails a day, sign in codes and results included
 - People delete their own accounts at `/delete`. The decision log is never edited, so keep names and private details out of the reasons you write.
 - If someone asks you to delete their Stripe details, do that in Stripe. The app doesn't.
 - Check `/admin` every day. Appeals and hand checks hold up payouts until you decide.
-- Watch the finish rate. The plan's target is 40 percent of paid participants.
+- Watch the finish rate at the top of `/admin`. It counts paid places with a final result, and the target is 40 percent.

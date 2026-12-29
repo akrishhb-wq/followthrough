@@ -43,8 +43,8 @@ export default async function Dashboard({ params }: PageProps<"/creator/[id]">) 
 
       <dl className="figures">
         <div><dt>Joined</dt><dd>{d.people.length}</dd></div>
-        <div><dt>{over ? "Finished" : "On track"}</dt><dd>{percent(over ? d.finished : d.onTrack, d.people.length)}</dd></div>
-        <div><dt>Most drop off on</dt><dd>{d.dropOffDay ? `Day ${d.dropOffDay}` : "–"}</dd></div>
+        <div><dt>{!over ? "On track" : open ? "Finished so far" : "Finished"}</dt><dd>{percent(over ? d.finished : d.onTrack, d.people.length)}</dd></div>
+        <div><dt>Most drop off on</dt><dd>{d.dropOff ? `Day ${d.dropOff.day}` : "–"}</dd></div>
         <div><dt>Flagged proof</dt><dd>{d.flagged}</dd></div>
       </dl>
 
@@ -56,9 +56,9 @@ export default async function Dashboard({ params }: PageProps<"/creator/[id]">) 
             <section className="stack">
               <h2>Check ins each day</h2>
               <div className="bars" role="img" aria-label={d.daily.filter((x) => x.checkedIn !== null).map((x) => `Day ${x.day}: ${x.checkedIn}`).join(", ")}>
-                {d.daily.map((x) => <i key={x.day} title={x.checkedIn === null ? `Day ${x.day}` : `Day ${x.day}: ${x.checkedIn} checked in`} className={x.checkedIn === null ? "none" : x.day === d.dropOffDay ? "drop" : undefined} style={{ height: `${((x.checkedIn ?? 0) / d.people.length) * 100}%` }} />)}
+                {d.daily.map((x) => <i key={x.day} title={x.checkedIn === null ? `Day ${x.day}` : `Day ${x.day}: ${x.checkedIn} checked in`} className={x.checkedIn === null ? "none" : x.day === d.dropOff?.day ? "drop" : undefined} style={{ height: `${((x.checkedIn ?? 0) / d.people.length) * 100}%` }} />)}
               </div>
-              <p className="soft small">Full height is all {d.people.length}.{d.dropOffDay && ` Red marks day ${d.dropOffDay}, when most people fell out.`}</p>
+              <p className="soft small">Full height is all {d.people.length}.{d.dropOff && ` Red marks day ${d.dropOff.day}, when ${plural(d.dropOff.people, "person", "people")} fell out.`}</p>
             </section>
           )}
 

@@ -18,7 +18,7 @@ What the app still lacks, in order. Tick an item only when it works and is teste
 - [x] Copy a finished challenge into a new one
 - [x] Interest list for a challenge that has already started, emailed when it runs again
 - [ ] A limit on places, with the interest list once a challenge is full
-- [ ] Finish rate and drop-off day on the dashboard
+- [x] Finish rate and drop-off day on the dashboard
 
 ## Running it
 

@@ -2,7 +2,7 @@ import Link from "next/link";
 import { eq } from "drizzle-orm";
 import { setUpPayouts } from "@/app/actions";
 import { ActionForm } from "@/components/action-form";
-import { plural, shortDate } from "@/lib/format";
+import { percent, plural, shortDate } from "@/lib/format";
 import { creatorChallenges } from "@/server/dashboard";
 import { users } from "@/server/schema";
 import { ctx, currentUser, requireUser } from "@/server/session";
@@ -45,7 +45,7 @@ export default async function Creator({ searchParams }: PageProps<"/creator">) {
             <li key={r.challenge.id} className="stack tight">
               <Link className="title" href={`/creator/${r.challenge.id}`}>{r.challenge.title}</Link>
               <p>
-                {r.challenge.status === "cancelled" ? "Cancelled" : r.challenge.status === "settled" ? "Finished" : r.today < 1 ? `Starts ${shortDate(r.challenge.startDate)}` : r.today > r.challenge.lengthDays ? "In review" : `Day ${r.today} of ${r.challenge.lengthDays}`}. {plural(r.joined, "person", "people")} in.
+                {r.challenge.status === "cancelled" ? "Cancelled" : r.challenge.status === "settled" ? (r.joined ? `${percent(r.finished, r.joined)} finished` : "Finished") : r.today < 1 ? `Starts ${shortDate(r.challenge.startDate)}` : r.today > r.challenge.lengthDays ? "In review" : `Day ${r.today} of ${r.challenge.lengthDays}`}. {plural(r.joined, "person", "people")} in.
                 {r.waiting > 0 && r.challenge.status === "open" && <strong> {plural(r.waiting, "proof")} waiting.</strong>}
               </p>
             </li>

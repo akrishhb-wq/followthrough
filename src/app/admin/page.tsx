@@ -1,10 +1,10 @@
 import { notFound } from "next/navigation";
 import { ruleOnAppeal, ruleOnAudit } from "@/app/actions";
 import { Decide, Evidence } from "@/components/verdict";
-import { dateTime, money } from "@/lib/format";
+import { dateTime, money, percent, plural } from "@/lib/format";
 import { adminQueue } from "@/server/appeals";
 import { isAdmin } from "@/server/auth";
-import { decisionLog } from "@/server/dashboard";
+import { decisionLog, paidFinishRate } from "@/server/dashboard";
 import { ctx, requireUser } from "@/server/session";
 
 export const metadata = { title: "Admin" };
@@ -13,10 +13,13 @@ export default async function Admin() {
   const user = await requireUser("/admin");
   const c = await ctx();
   if (!isAdmin(c, user)) notFound();
-  const [queue, log] = await Promise.all([adminQueue(c, user), decisionLog(c)]);
+  const [queue, log, rate] = await Promise.all([adminQueue(c, user), decisionLog(c), paidFinishRate(c)]);
   return (
     <main className="narrow stack wide">
-      <h1>Admin</h1>
+      <header className="stack">
+        <h1>Admin</h1>
+        {rate.people > 0 && <p>{percent(rate.finished, rate.people)} of {plural(rate.people, "paid place")} finished. The target is 40%.</p>}
+      </header>
       {queue.stuck.length > 0 && (
         <section className="stack">
           <h2>Money that hasn&apos;t moved</h2>

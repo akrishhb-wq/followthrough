@@ -1,4 +1,4 @@
-import { and, desc, eq, sql } from "drizzle-orm";
+import { and, desc, eq, gt, isNotNull, sql } from "drizzle-orm";
 import { split } from "@/lib/money";
 import { dayNumber } from "@/lib/time";
 import { creatorQueue } from "./checkins";
@@ -6,18 +6,20 @@ import { canEditWords, ownedChallenge } from "./challenges";
 import type { Ctx } from "./context";
 import { standings } from "./enrolments";
 import { interestCount } from "./interest";
+import { standingWord } from "./people";
 import { auditLog, challenges, checkins, enrolments, ledger, nudges, type User } from "./schema";
 
 export async function creatorChallenges(ctx: Ctx, user: User) {
   const mine = and(eq(challenges.creatorId, user.id), eq(enrolments.status, "active"));
   const n = sql<number>`count(*)::int`;
-  const [rows, joined, waiting] = await Promise.all([
+  const [rows, joined, waiting, finished] = await Promise.all([
     ctx.db.select().from(challenges).where(eq(challenges.creatorId, user.id)).orderBy(desc(challenges.startDate)),
     ctx.db.select({ id: enrolments.challengeId, n }).from(enrolments).innerJoin(challenges, eq(challenges.id, enrolments.challengeId)).where(mine).groupBy(enrolments.challengeId),
     ctx.db.select({ id: enrolments.challengeId, n }).from(checkins).innerJoin(enrolments, eq(enrolments.id, checkins.enrolmentId)).innerJoin(challenges, eq(challenges.id, enrolments.challengeId)).where(and(mine, eq(checkins.status, "pending"))).groupBy(enrolments.challengeId),
+    ctx.db.select({ id: enrolments.challengeId, n }).from(enrolments).innerJoin(challenges, eq(challenges.id, enrolments.challengeId)).where(and(mine, eq(enrolments.outcome, "finished"))).groupBy(enrolments.challengeId),
   ]);
   const count = (list: { id: string; n: number }[], id: string) => list.find((x) => x.id === id)?.n ?? 0;
-  return rows.map((challenge) => ({ challenge, joined: count(joined, challenge.id), waiting: count(waiting, challenge.id), today: dayNumber(challenge.startDate, challenge.timeZone, ctx.now()) }));
+  return rows.map((challenge) => ({ challenge, joined: count(joined, challenge.id), waiting: count(waiting, challenge.id), finished: count(finished, challenge.id), today: dayNumber(challenge.startDate, challenge.timeZone, ctx.now()) }));
 }
 
 export async function dashboard(ctx: Ctx, user: User, challengeId: string) {
@@ -42,6 +44,8 @@ export async function dashboard(ctx: Ctx, user: User, challengeId: string) {
   const total = (kind: string) => money.find((m) => m.kind === kind)?.cents ?? 0;
   const salesCents = total("sale") - total("refund");
   const paying = challenge.priceCents ? Math.round(salesCents / challenge.priceCents) : 0;
+  // A final result wins over the days, as it does in the list of people.
+  const finished = people.filter((p) => standingWord(p) === "Finished").length;
   const onTrack = people.filter((p) => p.onTrack).length;
   return {
     challenge,
@@ -52,18 +56,29 @@ export async function dashboard(ctx: Ctx, user: User, challengeId: string) {
     queue,
     nudges: posts,
     daily,
-    dropOffDay: worst.droppedOff ? worst.day : null,
+    /** The day the most people stopped being able to finish, and how many. */
+    dropOff: worst.droppedOff ? { day: worst.day, people: worst.droppedOff } : null,
     flagged: flagged[0]!.n,
     onTrack,
-    finished: people.filter((p) => p.finished).length,
+    finished,
     money: {
       salesCents,
       feeCents: paying * split(challenge, false).platformCents,
       /** If everyone still on track finishes. */
-      rewardCents: (today > challenge.lengthDays ? people.filter((p) => p.finished).length : onTrack) * challenge.cashBackCents,
+      rewardCents: (today > challenge.lengthDays ? finished : onTrack) * challenge.cashBackCents,
       paidOutCents: total("creator_payout"),
     },
   };
+}
+
+/** Everyone who paid and has a final result, across the whole site. Refunded places don't count either way. */
+export async function paidFinishRate(ctx: Ctx): Promise<{ finished: number; people: number }> {
+  const [row] = await ctx.db
+    .select({ finished: sql<number>`count(*) filter (where ${enrolments.outcome} = 'finished')::int`, people: sql<number>`count(*)::int` })
+    .from(enrolments)
+    .innerJoin(challenges, eq(challenges.id, enrolments.challengeId))
+    .where(and(eq(enrolments.status, "active"), isNotNull(enrolments.outcome), gt(challenges.priceCents, 0)));
+  return row!;
 }
 
 export async function decisionLog(ctx: Ctx, limit = 50) {
