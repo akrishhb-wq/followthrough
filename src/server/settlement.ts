@@ -8,7 +8,7 @@ import { dayNumber, endsAt, HOUR } from "@/lib/time";
 import type { Ctx } from "./context";
 import type { Db } from "./db";
 import { queueResult } from "./emails";
-import { appeals, challenges, checkins, emails, enrolments, ledger, loginCodes, reviews, sessions, tasks, users, type Challenge, type Enrolment } from "./schema";
+import { appeals, challenges, checkins, emails, enrolments, interests, ledger, loginCodes, reviews, sessions, tasks, users, type Challenge, type Enrolment } from "./schema";
 
 /** Gives one person all their money back and closes their place. Call inside a transaction. */
 export async function refundEnrolment(tx: Db, enrolment: Enrolment, now: Date): Promise<boolean> {
@@ -151,6 +151,7 @@ async function cleanUp(ctx: Ctx): Promise<void> {
   await ctx.db.delete(loginCodes).where(lt(loginCodes.createdAt, new Date(now.getTime() - 24 * HOUR)));
   await ctx.db.delete(sessions).where(lt(sessions.expiresAt, now));
   await ctx.db.delete(emails).where(lt(emails.createdAt, photoCutoff));
+  await ctx.db.delete(interests).where(lt(interests.createdAt, new Date(now.getTime() - RULES.interestDays * 24 * HOUR)));
   // Unfinished checkouts, once Stripe can no longer complete them.
   await ctx.db.delete(enrolments).where(and(eq(enrolments.status, "pending_payment"), lt(enrolments.createdAt, new Date(now.getTime() - 48 * HOUR))));
   // The same for people who deleted their account while a checkout was open. Without a payment there's nothing to keep.

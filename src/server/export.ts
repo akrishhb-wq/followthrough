@@ -2,7 +2,7 @@ import { and, asc, eq, inArray, sql } from "drizzle-orm";
 import { strToU8, Zip, ZipDeflate, ZipPassThrough } from "fflate";
 import type { Ctx } from "./context";
 import { photoFor } from "./checkins";
-import { appeals, auditLog, challenges, checkins, emails, enrolments, ledger, loginCodes, nudges, perks, reviews, sessions, tasks, type User } from "./schema";
+import { appeals, auditLog, challenges, checkins, emails, enrolments, interests, ledger, loginCodes, nudges, perks, reviews, sessions, tasks, type User } from "./schema";
 
 /** Said in the file itself, so nobody takes it for everything when it isn't. */
 export const LEFT_OUT = [
@@ -20,7 +20,7 @@ export async function exportData(ctx: Ctx, user: User) {
   const created = await ctx.db.select().from(challenges).where(eq(challenges.creatorId, user.id)).orderBy(asc(challenges.createdAt));
   const joinedIds = joined.map((j) => j.enrolment.id);
   const createdIds = created.map((c) => c.id);
-  const [proof, appealRows, money, payouts, taskRows, perkRows, posts, reviewed, decisions, sent, codes, signedIn] = await Promise.all([
+  const [proof, appealRows, money, payouts, taskRows, perkRows, posts, reviewed, decisions, sent, codes, signedIn, askedAbout] = await Promise.all([
     ctx.db
       .select({ id: checkins.id, enrolmentId: checkins.enrolmentId, day: checkins.day, task: tasks.title, position: tasks.position, codeWord: checkins.codeWord, note: checkins.note, photoHash: checkins.photoHash, hasPhoto: sql<boolean>`${checkins.photo} is not null`, status: checkins.status, route: checkins.route, reason: checkins.reason, attempts: checkins.attempts, createdAt: checkins.createdAt, decidedAt: checkins.decidedAt })
       .from(checkins)
@@ -38,6 +38,7 @@ export async function exportData(ctx: Ctx, user: User) {
     ctx.db.select({ subject: emails.subject, text: emails.text, createdAt: emails.createdAt, sentAt: emails.sentAt }).from(emails).where(eq(emails.userId, user.id)).orderBy(asc(emails.createdAt)),
     ctx.db.select({ askedAt: loginCodes.createdAt, usedAt: loginCodes.usedAt }).from(loginCodes).where(eq(loginCodes.email, user.email)).orderBy(asc(loginCodes.createdAt)),
     ctx.db.select({ expiresAt: sessions.expiresAt }).from(sessions).where(eq(sessions.userId, user.id)).orderBy(asc(sessions.expiresAt)),
+    ctx.db.select({ challenge: challenges.title, askedAt: interests.createdAt }).from(interests).innerJoin(challenges, eq(challenges.id, interests.challengeId)).where(eq(interests.userId, user.id)).orderBy(asc(interests.createdAt)),
   ]);
 
   const photos: { id: string; path: string; at: Date }[] = [];
@@ -98,6 +99,7 @@ export async function exportData(ctx: Ctx, user: User) {
       posts: posts.filter((n) => n.challengeId === c.id).map((n) => ({ day: n.day, body: n.body, videoUrl: n.videoUrl, createdAt: n.createdAt })),
       payouts: payouts.filter((p) => p.challengeId === c.id).map((p) => ({ amountCents: p.amountCents, status: p.status, reference: p.reference, doneAt: p.doneAt })),
     })),
+    waitingToHearAbout: askedAbout,
     reviewsOfOtherPeople: reviewed,
     decisionsYouMade: decisions,
     emails: sent,

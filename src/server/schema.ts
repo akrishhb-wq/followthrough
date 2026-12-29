@@ -129,6 +129,17 @@ export const enrolments = pgTable(
   ],
 );
 
+/** People who asked to hear when a challenge runs again. Gone once they've been told. */
+export const interests = pgTable(
+  "interests",
+  {
+    challengeId: text("challenge_id").notNull().references(() => challenges.id, { onDelete: "cascade" }),
+    userId: text("user_id").notNull().references(() => users.id, { onDelete: "cascade" }),
+    createdAt: createdAt(),
+  },
+  (t) => [primaryKey({ columns: [t.challengeId, t.userId] }), index("interests_user").on(t.userId)],
+);
+
 export const checkins = pgTable(
   "checkins",
   {
@@ -209,7 +220,7 @@ export const ledger = pgTable(
   (t) => [index("ledger_enrolment").on(t.enrolmentId), index("ledger_pending").on(t.status), check("ledger_positive", sql`${t.amountCents} >= 0`)],
 );
 
-/** Emails about results. Written with the decision and sent afterwards, so a mail outage can't lose one or block a decision. */
+/** Emails about results, and challenges running again. Written with the decision and sent afterwards, so a mail outage can't lose one or block a decision. */
 export const emails = pgTable(
   "emails",
   {

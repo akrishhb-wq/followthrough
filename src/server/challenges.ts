@@ -8,6 +8,7 @@ import { addDays, dayNumber, isDate, isTimeZone, localDate } from "@/lib/time";
 import { stillHere } from "./auth";
 import type { Ctx } from "./context";
 import type { Db } from "./db";
+import { queueRunsAgain } from "./emails";
 import { need, UserError } from "./errors";
 import { auditLog, challenges, enrolments, nudges, perks, tasks, users, type Challenge, type User } from "./schema";
 import { refundEnrolment, runLedger } from "./settlement";
@@ -53,8 +54,11 @@ function checkWords(words: Omit<WordsInput, "tasks" | "perks"> & { tasks: { titl
   if (issues.length) throw new UserError(issues.map((i) => `${i.message} (“${i.match}”)`).join(" "));
 }
 
-/** Publishes a challenge. Only its words can change afterwards, and only until someone joins. */
-export async function createChallenge(ctx: Ctx, creator: User, raw: unknown): Promise<Challenge> {
+/**
+ * Publishes a challenge. Only its words can change afterwards, and only until someone joins.
+ * `from` is the finished challenge it's a copy of, whose interest list gets an email.
+ */
+export async function createChallenge(ctx: Ctx, creator: User, raw: unknown, from?: string): Promise<Challenge> {
   const input = read(challengeInput, raw);
   need(creator.name, "Add your name first, so people know who is running this.");
   const today = localDate(ctx.now(), input.timeZone);
@@ -73,9 +77,12 @@ export async function createChallenge(ctx: Ctx, creator: User, raw: unknown): Pr
   const { tasks: taskInput, perks: perkInput, ...fields } = input;
   return ctx.db.transaction(async (tx) => {
     await stillHere(tx, creator);
+    const [before] = from ? await tx.select().from(challenges).where(and(eq(challenges.id, from), eq(challenges.creatorId, creator.id))).for("update") : [];
+    if (from) need(before && isOver(ctx, before), "You can copy a challenge once it's over.");
     const [challenge] = await tx.insert(challenges).values({ ...fields, creatorId: creator.id, feeBps, slug: `${base}-${randomBytes(3).toString("hex")}` }).returning();
     await tx.insert(tasks).values(taskInput.map((t, position) => ({ ...t, position, challengeId: challenge!.id })));
     if (perkInput.length) await tx.insert(perks).values(perkInput.map((p) => ({ ...p, challengeId: challenge!.id })));
+    if (before) await queueRunsAgain(ctx, tx, before, challenge!);
     return challenge!;
   });
 }
@@ -146,7 +153,7 @@ export const wordsVersion = (c: Pick<Challenge, "editedAt">) => c.editedAt?.toIS
 export const cashBackLimit = (ctx: Ctx, priceCents: number) => maxCashBack(priceCents, ctx.env.feeBps);
 
 export async function challengeBySlug(ctx: Ctx, slug: string) {
-  const [row] = await ctx.db.select({ challenge: challenges, creator: users.name }).from(challenges).innerJoin(users, eq(users.id, challenges.creatorId)).where(eq(challenges.slug, slug));
+  const [row] = await ctx.db.select({ challenge: challenges, creator: users.name, creatorGone: sql<boolean>`${users.deletedAt} is not null` }).from(challenges).innerJoin(users, eq(users.id, challenges.creatorId)).where(eq(challenges.slug, slug));
   if (!row) return null;
   const [taskRows, perkRows, [joined]] = await Promise.all([
     ctx.db.select().from(tasks).where(eq(tasks.challengeId, row.challenge.id)).orderBy(asc(tasks.position)),

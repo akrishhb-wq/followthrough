@@ -20,6 +20,8 @@ export const RULES = {
   aiApproveConfidence: 0.8,
   minNoteLength: 80,
   photoRetentionDays: 30,
+  /** How long someone stays on the list to hear when a challenge runs again. */
+  interestDays: 365,
 } as const;
 
 export const POINTS = { day: 10, weekStreak: 20, finish: 100, review: 2 } as const;

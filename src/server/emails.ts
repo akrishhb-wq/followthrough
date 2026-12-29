@@ -1,9 +1,9 @@
-import { and, asc, eq, isNull, lt, lte, sql } from "drizzle-orm";
-import { deadline, money, oneLine, plural } from "@/lib/format";
+import { and, asc, eq, inArray, isNull, lt, lte, sql } from "drizzle-orm";
+import { deadline, money, oneLine, plural, shortDate } from "@/lib/format";
 import { HOUR } from "@/lib/time";
 import type { Ctx } from "./context";
 import type { Db } from "./db";
-import { emails, users, type Challenge, type Enrolment } from "./schema";
+import { emails, interests, users, type Challenge, type Enrolment } from "./schema";
 
 /** Stop in time for a scheduled job's own limit of five minutes. */
 export const JOB_MS = 240_000;
@@ -12,7 +12,7 @@ export const MAX_TRIES = 24;
 /** How long one run has to send an email before another may try. Longer than any run can last. */
 const CLAIM_MS = HOUR / 4;
 
-/** Everything here is about someone's own result or money, so turning off daily reminders doesn't stop it. */
+/** Everything queued here is about someone's own result or money, so turning off daily reminders doesn't stop it. */
 async function queue(tx: Db, now: Date, to: { key: string; enrolment: Enrolment }, subject: string, write: (zone: string | null) => (string | false)[], appUrl: string) {
   const [user] = await tx.select({ name: users.name, timeZone: users.timeZone }).from(users).where(eq(users.id, to.enrolment.userId));
   const text = [`Hi ${oneLine(user!.name)},`, ...write(user!.timeZone).filter(Boolean), `${appUrl}/e/${to.enrolment.id}`].join("\n\n");
@@ -65,6 +65,35 @@ export async function queueResult(ctx: Ctx, tx: Db, { challenge, enrolment }: Ab
           `${title} is over. You did ${plural(result.daysDone, "day")} of ${challenge.lengthDays}.`,
           enrolment.auditResult === "failed" && `Your result didn't pass a check by hand.\nReason: ${oneLine(enrolment.auditNote ?? "")}`,
         ], ctx.env.appUrl);
+}
+
+/** Tells everyone who asked that a challenge is running again, once, and empties the list. Call inside the transaction that publishes it. */
+export async function queueRunsAgain(ctx: Ctx, tx: Db, before: Challenge, again: Challenge): Promise<void> {
+  const now = ctx.now();
+  const asked = tx.select({ id: interests.userId }).from(interests).where(eq(interests.challengeId, before.id));
+  // People first, then the list: the same order deleting an account takes them in.
+  const people = await tx.select({ id: users.id, name: users.name }).from(users).where(and(inArray(users.id, asked), isNull(users.deletedAt))).orderBy(asc(users.id)).for("key share");
+  await tx.delete(interests).where(eq(interests.challengeId, before.id));
+  const title = oneLine(again.title);
+  // In batches, because Postgres limits how many values one statement can carry.
+  for (let i = 0; i < people.length; i += 1000) {
+    await tx.insert(emails).values(
+      people.slice(i, i + 1000).map((p) => ({
+        key: `again:${again.id}:${p.id}`,
+        userId: p.id,
+        subject: `Running again: ${title}`,
+        text: [
+          `Hi ${oneLine(p.name)},`,
+          `You asked to hear when "${oneLine(before.title)}" runs again.`,
+          `${title}\n${plural(again.lengthDays, "day")} from ${shortDate(again.startDate)}. ${again.priceCents ? money(again.priceCents) : "Free"}.`,
+          `${ctx.env.appUrl}/c/${again.slug}`,
+          "This is the only email you'll get about it.",
+        ].join("\n\n"),
+        sendAfter: now,
+        createdAt: now,
+      })),
+    );
+  }
 }
 
 /** Sends whatever is waiting. Safe to run at any time, and by several jobs at once. */

@@ -1,4 +1,4 @@
-import { and, eq, inArray, isNull, sql } from "drizzle-orm";
+import { and, eq, inArray, isNull, or, sql } from "drizzle-orm";
 import { dateTime } from "@/lib/format";
 import { dayNumber } from "@/lib/time";
 import { cleanEmail } from "./auth";
@@ -6,7 +6,7 @@ import { reviewsClose } from "./checkins";
 import type { Ctx } from "./context";
 import type { Db } from "./db";
 import { need } from "./errors";
-import { appeals, auditLog, challenges, checkins, emails, enrolments, ledger, nudges, reviews, sessions, users, type User } from "./schema";
+import { appeals, auditLog, challenges, checkins, emails, enrolments, interests, ledger, nudges, reviews, sessions, users, type User } from "./schema";
 import { refundEnrolment, runLedger } from "./settlement";
 
 const joinedBy = (db: Db, user: User) => db.select({ enrolment: enrolments, challenge: challenges }).from(enrolments).innerJoin(challenges, eq(challenges.id, enrolments.challengeId)).where(eq(enrolments.userId, user.id));
@@ -58,6 +58,8 @@ export async function deleteAccount(ctx: Ctx, user: User, typedEmail: string): P
 
     // Challenges other people joined stay, because the people in them still have results and rewards there.
     const mine = tx.select({ id: challenges.id }).from(challenges).where(eq(challenges.creatorId, user.id));
+    // Theirs, and the lists for challenges that now can't run again.
+    await tx.delete(interests).where(or(eq(interests.userId, user.id), inArray(interests.challengeId, mine)));
     await tx.delete(nudges).where(inArray(nudges.challengeId, mine));
     await tx.delete(challenges).where(and(eq(challenges.creatorId, user.id), sql`not exists (select 1 from ${enrolments} where ${enrolments.challengeId} = ${challenges.id})`));
     const [sold] = await tx.select({ key: ledger.key }).from(ledger).innerJoin(enrolments, eq(enrolments.id, ledger.enrolmentId)).innerJoin(challenges, eq(challenges.id, enrolments.challengeId)).where(eq(challenges.creatorId, user.id)).limit(1);

@@ -36,6 +36,13 @@
       "when": 1798468188337,
       "tag": "0004_word_edits",
       "breakpoints": true
+    },
+    {
+      "idx": 5,
+      "version": "7",
+      "when": 1798540419035,
+      "tag": "0005_interest_list",
+      "breakpoints": true
     }
   ]
 }

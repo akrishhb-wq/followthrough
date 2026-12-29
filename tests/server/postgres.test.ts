@@ -1,14 +1,16 @@
 import { describe, expect, it } from "vitest";
 import { eq, sql } from "drizzle-orm";
+import { deleteAccount } from "@/server/account";
 import { requestCode } from "@/server/auth";
 import { creatorVerdict, photoFor, submitProof } from "@/server/checkins";
-import { challengeWords, editWords, wordsVersion } from "@/server/challenges";
+import { cancelChallenge, challengeToCopy, challengeWords, createChallenge, editWords, wordsVersion } from "@/server/challenges";
 import { openDb } from "@/server/db";
 import { sendEmails } from "@/server/emails";
 import { confirmPayment, join } from "@/server/enrolments";
 import { adminQueue, decideAudit } from "@/server/appeals";
+import { askToHear } from "@/server/interest";
 import { sendReminders } from "@/server/reminders";
-import { enrolments, ledger } from "@/server/schema";
+import { emails, enrolments, interests, ledger } from "@/server/schema";
 import { settleDue } from "@/server/settlement";
 import { note, picture, world } from "./helpers";
 
@@ -66,6 +68,24 @@ describe.skipIf(!url)("on a real Postgres server", () => {
       const enter = () => join(w.ctx, person, { challengeId: c.id, acceptedRules: true, adult: true, version: wordsVersion(c) });
       const results = await Promise.allSettled(i % 2 ? [edit(), enter()] : [enter(), edit()]);
       expect(results.filter((r) => r.status === "fulfilled")).toHaveLength(1);
+    }
+  });
+  it("tells each person once when a challenge is published twice while someone deletes their account", async () => {
+    const db = await openDb(url);
+    await db.execute(sql`truncate users, login_codes, challenges, audit_log cascade`);
+    const w = await world({ db });
+    for (let i = 0; i < 5; i++) {
+      const c = await w.challenge();
+      await cancelChallenge(w.ctx, w.creator, c.id);
+      const people = await Promise.all([1, 2, 3].map((n) => w.person(`P${i}${n}`)));
+      await Promise.all(people.map((p) => askToHear(w.ctx, p, c.id)));
+      const copy = await challengeToCopy(w.ctx, w.creator, c.id);
+      const publish = () => createChallenge(w.ctx, w.creator, { ...copy, startDate: "2027-02-10" }, c.id);
+      await Promise.all([publish(), deleteAccount(w.ctx, people[0]!, people[0]!.email), publish()]);
+      expect(await db.select().from(interests)).toEqual([]);
+      const told = (await db.select().from(emails)).map((e) => e.userId);
+      expect(told).not.toContain(people[0]!.id);
+      for (const p of people.slice(1)) expect(told.filter((t) => t === p.id)).toHaveLength(1);
     }
   });
   it("runs a challenge correctly when requests arrive together", async () => {
