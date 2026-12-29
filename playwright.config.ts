@@ -15,8 +15,9 @@ export default defineConfig({
     launchOptions: { executablePath: process.env.CHROMIUM_PATH || undefined, args: ["--use-fake-device-for-media-stream", "--use-fake-ui-for-media-stream"] },
   },
   projects: [
-    { name: "desktop", use: { ...devices["Desktop Chrome"] } },
-    { name: "phone", use: { ...devices["Pixel 7"] }, grep: /@phone/ },
+    { name: "setup", testMatch: "*.setup.ts" },
+    { name: "desktop", use: { ...devices["Desktop Chrome"] }, dependencies: ["setup"] },
+    { name: "phone", use: { ...devices["Pixel 7"] }, grep: /@phone/, dependencies: ["setup"] },
   ],
   // A fresh, seeded database for every run. Needs `npm run build` first.
   webServer: {

@@ -1,6 +1,6 @@
 import { expect, test, type Page } from "@playwright/test";
 import { check } from "./check";
-import { signIn } from "./sign-in";
+import { asMaya, signIn } from "./sign-in";
 
 const linkTo = async (page: Page, on: string, name: string) => {
   await page.goto(on);
@@ -20,7 +20,7 @@ test("a participant's pages pass the accessibility checks @phone", async ({ page
 });
 
 test("a creator's pages pass the accessibility checks @phone", async ({ page }) => {
-  await signIn(page, "maya@example.com");
+  await asMaya(page);
   const dashboard = await linkTo(page, "/creator", "Read 20 pages a day");
   for (const path of [dashboard, "/creator", "/creator/new"]) await check(page, path);
 });

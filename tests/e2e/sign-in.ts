@@ -1,4 +1,11 @@
+import { readFile } from "node:fs/promises";
 import { expect, type Page } from "@playwright/test";
+
+/** Several tests need Maya, and one email only gets five codes an hour. So she signs in once and they share it. */
+export const MAYA = ".data/maya.json";
+export async function asMaya(page: Page) {
+  await page.context().addCookies(JSON.parse(await readFile(MAYA, "utf8")).cookies);
+}
 
 /** Tests run together, and a newer code for the same person cancels an older one. If that happens, ask again, as a person would. */
 export async function signIn(page: Page, email: string, name?: string, tries = 3) {

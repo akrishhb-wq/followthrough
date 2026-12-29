@@ -1,7 +1,7 @@
 import { readFile } from "node:fs/promises";
 import { expect, test } from "@playwright/test";
 import { strFromU8, unzipSync } from "fflate";
-import { signIn } from "./sign-in";
+import { asMaya, signIn } from "./sign-in";
 
 test("a new person pays, joins and can leave with a refund", async ({ page }) => {
   await signIn(page, `new-${Date.now()}@example.com`, "Alex");
@@ -29,7 +29,7 @@ test("daily proof goes from camera to creator approval, and the creator can down
 
   const other = await browser.newContext();
   const creator = await other.newPage();
-  await signIn(creator, "maya@example.com");
+  await asMaya(creator);
   await creator.goto("/creator");
   await creator.getByRole("link", { name: "Read 20 pages a day" }).click();
   const item = creator.locator("li", { hasText: "Sam, day 11" });
@@ -134,7 +134,7 @@ test("pages fit the screen and log no errors @phone", async ({ page }) => {
   const errors: string[] = [];
   page.on("pageerror", (e) => errors.push(e.message));
   page.on("console", (m) => m.type() === "error" && errors.push(m.text()));
-  await signIn(page, "maya@example.com");
+  await asMaya(page);
   await page.goto("/creator");
   const dashboard = (await page.getByRole("link", { name: "Read 20 pages a day" }).getAttribute("href"))!;
   for (const path of [dashboard, "/", "/today", "/creator", "/creator/new", "/delete", "/review", "/rules", "/terms", "/privacy"]) {
