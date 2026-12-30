@@ -86,11 +86,12 @@ export default async function Enrolment({ params }: PageProps<"/e/[id]">) {
                 {sent?.status === "approved" && <p className="note">Done for today. {sent.reason}</p>}
                 {sent?.status === "pending" && <p className="note">Sent. {sent.route === "peers" ? "Other participants are checking it." : "The creator is checking it."}</p>}
                 {sent?.status === "rejected" && <p className="error">Not accepted: {sent.reason} You can try again today.</p>}
+                {/* The key clears yesterday's photo or words, which can't count for today. */}
                 {(!sent || (sent.status === "rejected" && sent.attempts < 3)) &&
                   (task.proof === "photo" ? (
-                    <Camera enrolmentId={enrolment.id} taskId={task.id} day={today} codeWord={todaysCode(c, enrolment.id, today)} guide={task.guide} />
+                    <Camera key={today} enrolmentId={enrolment.id} taskId={task.id} day={today} codeWord={todaysCode(c, enrolment.id, today)} guide={task.guide} />
                   ) : (
-                    <ActionForm action={sendProof} submit="Send proof">
+                    <ActionForm key={today} action={sendProof} submit="Send proof">
                       <input type="hidden" name="enrolmentId" value={enrolment.id} />
                       <input type="hidden" name="taskId" value={task.id} />
                       <input type="hidden" name="day" value={today} />

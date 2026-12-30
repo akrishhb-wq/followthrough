@@ -5,6 +5,7 @@ import Link from "next/link";
 import { isAdmin } from "@/server/auth";
 import { ctx, currentUser } from "@/server/session";
 import { Announcer } from "@/components/announcer";
+import { Fresh } from "@/components/fresh";
 import { TimeZone } from "@/components/time-zone";
 import { signOut } from "./actions";
 
@@ -57,6 +58,7 @@ export default async function Layout({ children }: { children: React.ReactNode }
         {user && <TimeZone saved={user.timeZone} />}
         <div id="content" tabIndex={-1}>{children}</div>
         <Announcer />
+        <Fresh />
         <footer>
           <div>
             <Link href="/rules">Rules</Link>
