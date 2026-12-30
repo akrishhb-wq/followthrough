@@ -42,7 +42,7 @@ export default async function Dashboard({ params }: PageProps<"/creator/[id]">) 
       </header>
 
       <dl className="figures">
-        <div><dt>Joined</dt><dd>{d.people.length}</dd></div>
+        <div><dt>Joined</dt><dd>{d.people.length}{challenge.places !== null && ` of ${challenge.places}`}</dd></div>
         <div><dt>{!over ? "On track" : open ? "Finished so far" : "Finished"}</dt><dd>{percent(over ? d.finished : d.onTrack, d.people.length)}</dd></div>
         <div><dt>Most drop off on</dt><dd>{d.dropOff ? `Day ${d.dropOff.day}` : "–"}</dd></div>
         <div><dt>Flagged proof</dt><dd>{d.flagged}</dd></div>

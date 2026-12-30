@@ -30,7 +30,7 @@ export default async function Enrolment({ params }: PageProps<"/e/[id]">) {
     return (
       <main className="narrow stack">
         <h1>{challenge.title}</h1>
-        <p>{challenge.status === "cancelled" ? "The creator cancelled this challenge." : "You left this challenge."}</p>
+        <p>{challenge.status === "cancelled" ? "The creator cancelled this challenge." : view.tooLate ? "Your payment came through after the last place went or joining closed." : "You left this challenge."}</p>
         {refund && <p>{money(refund.amountCents)} {refund.status === "done" ? "was sent back to your card. Banks can take up to 10 days to show it." : "is on its way back to your card."}</p>}
       </main>
     );

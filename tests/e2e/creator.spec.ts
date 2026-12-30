@@ -105,3 +105,40 @@ test("someone too late asks to hear about the next one, and the creator runs it 
   expect(JSON.parse(strFromU8(files["data.json"]!)).emails).toMatchObject([{ subject: "Running again: Phone free mornings" }]);
   await other.close();
 });
+
+test("a challenge with one place fills up, and the next person can ask to hear about another @phone", async ({ page, browser }) => {
+  page.on("dialog", (d) => d.accept());
+  const tag = `${test.info().project.name}-${Date.now()}`;
+  await signIn(page, `small-${tag}@example.com`, "Ivy");
+  await page.goto("/creator/new?template=mornings");
+  await page.getByLabel("Places").fill("1");
+  await page.getByRole("button", { name: "Publish challenge" }).click();
+  await expect(page).toHaveURL(/\/creator\/[0-9a-f-]{36}$/);
+  await expect(page.getByText("0 of 1")).toBeVisible();
+  const shared = (await page.getByRole("link", { name: "See the public page" }).getAttribute("href"))!;
+
+  const [one, two] = [await browser.newContext(), await browser.newContext()];
+  const [first, second] = [await one.newPage(), await two.newPage()];
+  await signIn(first, `first-${tag}@example.com`, "Max");
+  await first.goto(shared);
+  await expect(first.getByText("1 left")).toBeVisible();
+  await first.getByLabel(/I've read this/).check();
+  await signIn(second, `second-${tag}@example.com`, "Zoe");
+  await second.goto(shared);
+  await second.getByLabel(/I've read this/).check();
+  await first.getByRole("button", { name: "Join for free" }).click();
+  await expect(first).toHaveURL(/\/e\//);
+  // Zoe still has the page open from before the last place went.
+  await second.getByRole("button", { name: "Join for free" }).click();
+  await expect(second.locator("main [role=alert]")).toHaveText("This challenge is full.");
+  await check(second, shared);
+  await second.getByRole("button", { name: "Email me if it runs again" }).click();
+  await expect(second.getByText("We'll email you once if Ivy runs it again.")).toBeVisible();
+
+  first.on("dialog", (d) => d.accept());
+  await first.getByRole("button", { name: "Leave this challenge" }).click();
+  await expect(first.getByText("You left this challenge.")).toBeVisible();
+  await second.goto(shared);
+  await expect(second.getByRole("button", { name: "Join for free" })).toBeVisible();
+  await Promise.all([one.close(), two.close()]);
+});

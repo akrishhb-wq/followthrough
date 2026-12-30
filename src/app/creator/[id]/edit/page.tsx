@@ -29,7 +29,7 @@ export default async function EditWords({ params }: PageProps<"/creator/[id]/edi
     <main className="narrow stack" style={{ gap: 32 }}>
       <header className="stack">
         <h1>Edit the words</h1>
-        <p>You can do this until someone joins. The dates, price and cash back stay as they are.</p>
+        <p>You can do this until someone joins. The dates, places, price and cash back stay as they are.</p>
       </header>
       <ActionForm action={saveWords} submit="Save">
         <input type="hidden" name="id" value={id} />

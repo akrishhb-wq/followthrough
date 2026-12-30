@@ -31,9 +31,10 @@ Open http://localhost:3000 and sign in as `sam@example.com` (in a challenge) or 
 9. Appeals go to the platform, never the creator, because the creator pays the reward.
 10. Anyone can download their own data from the Today page, as a zip with their photos.
 11. Creators can download a CSV of the people in a challenge, with days done and rewards but no emails.
-12. Anyone too late for a challenge can ask to hear about the next one. They get one email when the creator runs it again. The creator sees how many asked, not who.
-13. A shared challenge link shows a picture of its calendar, and open challenges are listed in the sitemap.
-14. Anyone can delete their account from the Today page. Places that haven't started are refunded, and only payment records stay, without a name or email. If a paid challenge has started, its result has to be final first.
+12. A creator can limit the places. An open checkout keeps one for 35 minutes, and a payment that lands after the last place went is refunded in full.
+13. Anyone too late for a challenge, or who finds it full, can ask to hear about the next one. They get one email when the creator runs it again. The creator sees how many asked, not who.
+14. A shared challenge link shows a picture of its calendar, and open challenges are listed in the sitemap.
+15. Anyone can delete their account from the Today page. Places that haven't started are refunded, and only payment records stay, without a name or email. If a paid challenge has started, its result has to be final first.
 
 | Creator dashboard | On a phone |
 | --- | --- |

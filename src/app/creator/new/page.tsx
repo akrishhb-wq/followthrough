@@ -25,7 +25,7 @@ export default async function NewChallenge({ searchParams }: PageProps<"/creator
       })
     : null;
   const template = TEMPLATES.find((t) => t.key === query.template) ?? TEMPLATES[0]!;
-  const start = copy ?? { ...template, timeZone: ZONES[0]!, reward: "", rewardDetail: "", perks: [] };
+  const start = copy ?? { ...template, timeZone: ZONES[0]!, places: null, reward: "", rewardDetail: "", perks: [] };
   const zones = ZONES.includes(start.timeZone) ? ZONES : [start.timeZone, ...ZONES];
   const today = localDate(c.now(), start.timeZone);
   const paidOpen = Boolean(c.payments) && user.payoutsReady;
@@ -42,7 +42,7 @@ export default async function NewChallenge({ searchParams }: PageProps<"/creator
         {c.payments && !user.payoutsReady && <p className="note">To charge for this, <Link href="/creator">set up payouts</Link> first. Or run it free now.</p>}
       </header>
       {/* The key resets the fields when the starting point changes. */}
-      <ActionForm key={start.key} action={publish} submit="Publish challenge" confirm="Publish? The dates, price and cash back can't be changed afterwards. The words can, until someone joins.">
+      <ActionForm key={start.key} action={publish} submit="Publish challenge" confirm="Publish? The dates, places, price and cash back can't be changed afterwards. The words can, until someone joins.">
         {from && <input type="hidden" name="from" value={from} />}
         <label className="field">Title<input name="title" required maxLength={80} defaultValue={start.title} /></label>
         <label className="field">What is it?<textarea name="summary" required maxLength={400} defaultValue={start.summary} /><span className="hint">Say what people will do. Don&apos;t promise health, weight or income results.</span></label>
@@ -50,6 +50,7 @@ export default async function NewChallenge({ searchParams }: PageProps<"/creator
           <label className="field">Length<select name="lengthDays" defaultValue={start.lengthDays}>{RULES.lengths.map((n) => <option key={n} value={n}>{n} days</option>)}</select></label>
           <label className="field">Day 1<input type="date" name="startDate" required min={addDays(today, 1)} max={addDays(today, 90)} defaultValue={addDays(today, 7)} /></label>
           <label className="field">Days change at midnight in<select name="timeZone" defaultValue={start.timeZone}>{zones.map((z) => <option key={z} value={z}>{z.split("/").pop()!.replaceAll("_", " ")}</option>)}</select></label>
+          <label className="field">Places<input name="places" type="number" inputMode="numeric" min={1} max={RULES.maxPlaces} defaultValue={start.places ?? undefined} /><span className="hint">Leave empty for no limit.</span></label>
         </div>
 
         <fieldset>

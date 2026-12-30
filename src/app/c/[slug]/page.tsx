@@ -8,7 +8,7 @@ import { rewardText } from "@/components/challenge-list";
 import { money, plural, shortDate } from "@/lib/format";
 import { RULES } from "@/lib/rules";
 import { addDays } from "@/lib/time";
-import { challengeBySlug, isOver, joinable, wordsVersion } from "@/server/challenges";
+import { challengeBySlug, isOver, joinable, placesLeft, wordsVersion } from "@/server/challenges";
 import { isInterested } from "@/server/interest";
 import { enrolments } from "@/server/schema";
 import { ctx, currentUser } from "@/server/session";
@@ -30,7 +30,9 @@ export default async function ChallengePage({ params, searchParams }: PageProps<
   const { challenge, creator, creatorGone, tasks, perks, joined } = found;
   const invite = typeof query.with === "string" ? query.with : "";
   const [place] = user ? await c.db.select().from(enrolments).where(and(eq(enrolments.challengeId, challenge.id), eq(enrolments.userId, user.id))) : [];
-  const open = joinable(c, challenge);
+  const taking = joinable(c, challenge);
+  const left = taking ? await placesLeft(c, c.db, challenge, user?.id) : null;
+  const open = taking && left !== 0;
   const listed = user && !open ? await isInterested(c, user, challenge.id) : false;
   const paid = challenge.priceCents > 0;
   const here = `/c/${slug}${invite ? `?with=${encodeURIComponent(invite)}` : ""}`;
@@ -75,6 +77,7 @@ export default async function ChallengePage({ params, searchParams }: PageProps<
           <div><dt>Price</dt><dd>{paid ? money(challenge.priceCents) : "Free"}</dd></div>
           <div><dt>Starts</dt><dd>{shortDate(challenge.startDate)}</dd></div>
           <div><dt>Ends</dt><dd>{shortDate(addDays(challenge.startDate, challenge.lengthDays - 1))}</dd></div>
+          {left !== null && <div><dt>Places</dt><dd>{left ? `${left.toLocaleString("en-AU")} left` : "Full"}</dd></div>}
           <div><dt>Days off</dt><dd>One in every seven</dd></div>
           <div><dt>Days turn at</dt><dd>Midnight, {challenge.timeZone.split("/").pop()!.replaceAll("_", " ")}</dd></div>
         </dl>
@@ -84,7 +87,7 @@ export default async function ChallengePage({ params, searchParams }: PageProps<
           <div><Link className="button" href={`/creator/${challenge.id}`}>Open your dashboard</Link></div>
         ) : !open ? (
           <section className="stack">
-            <p className="note">{challenge.status === "cancelled" ? "This challenge was cancelled." : isOver(c, challenge) ? "This challenge is over." : "This challenge has started."}</p>
+            <p className="note">{challenge.status === "cancelled" ? "This challenge was cancelled." : isOver(c, challenge) ? "This challenge is over." : taking ? "This challenge is full." : "This challenge has started."}</p>
             {creatorGone ? null : !user?.name ? (
               <div><Link className="button" href={`/login?next=${encodeURIComponent(here)}`}>Sign in to hear about the next one</Link></div>
             ) : (
@@ -98,7 +101,7 @@ export default async function ChallengePage({ params, searchParams }: PageProps<
             )}
           </section>
         ) : place?.status === "refunded" ? (
-          <p className="note">You left this challenge and your payment was refunded.</p>
+          <p className="note">Your place in this challenge was closed{paid && " and your payment refunded"}.</p>
         ) : paid && !c.payments ? (
           <p className="note">Payments aren&apos;t open yet. Check back soon.</p>
         ) : !user?.name ? (

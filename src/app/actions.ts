@@ -175,6 +175,7 @@ export async function publish(form: FormData): Promise<ActionResult> {
       timeZone: text(form, "timeZone"),
       priceCents: cents(form, "price"),
       cashBackCents: cents(form, "cashBack"),
+      places: text(form, "places").trim() ? Number(text(form, "places")) : null,
       reward: text(form, "reward"),
       rewardDetail: text(form, "rewardDetail"),
       tasks: items(RULES.maxTasks, (i) => (text(form, `task${i}`).trim() ? { title: text(form, `task${i}`), proof: text(form, `proof${i}`), guide: text(form, `guide${i}`) } : null)),

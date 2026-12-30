@@ -75,7 +75,7 @@ for (let day = 1; day <= DAY; day++) {
 clock = Date.now();
 await createChallenge(ctx, theo, {
   title: "One focused hour", summary: "One hour of study a day with your phone in another room.", lengthDays: 14, startDate: addDays(today, 6), timeZone: ZONE,
-  priceCents: 2500, cashBackCents: 1000, reward: "", rewardDetail: "",
+  priceCents: 2500, cashBackCents: 1000, places: 30, reward: "", rewardDetail: "",
   tasks: [{ title: "Study for one hour", proof: "photo", guide: "Your desk and notes, with today's code words written on the page." }, { title: "Write what you learned", proof: "note", guide: "Two or three sentences in your own words." }],
   perks: [],
 });
