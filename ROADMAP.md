@@ -23,7 +23,7 @@ What the app still lacks, in order. Tick an item only when it works and is teste
 ## Running it
 
 - [x] Sitemap, robots file and link previews for challenge pages
-- [ ] Home screen install on phones
+- [x] Home screen install on phones
 - [ ] Long lists split into pages, tested with 5,000 people
 
 The launch steps that need a person are in [docs/LAUNCH.md](docs/LAUNCH.md).

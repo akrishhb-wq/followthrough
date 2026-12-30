@@ -37,7 +37,7 @@ Reminder emails, and second tries at result emails, need a job that runs every h
 Resend's free plan stops at 100 emails a day, sign in codes and results included. Move to a paid plan before you have about 50 people.
 
 4. Deploy. Migrations run during the build. `/api/health` should say `{"ok":true}`.
-5. Run one short challenge with friends from start to finish.
+5. Run one short challenge with friends from start to finish. Have someone add it to the home screen on an iPhone and on an Android phone, then sign in and send a photo from there.
 6. When you want to be found, give `https://your-domain/sitemap.xml` to Google Search Console. A demo site asks search engines not to list it.
 
 ## Turn on payments

@@ -35,6 +35,7 @@ Open http://localhost:3000 and sign in as `sam@example.com` (in a challenge) or 
 13. Anyone too late for a challenge, or who finds it full, can ask to hear about the next one. They get one email when the creator runs it again. The creator sees how many asked, not who.
 14. A shared challenge link shows a picture of its calendar, and open challenges are listed in the sitemap.
 15. Anyone can delete their account from the Today page. Places that haven't started are refunded, and only payment records stay, without a name or email. If a paid challenge has started, its result has to be final first.
+16. It can be added to a phone's home screen, where it opens on today's proof.
 
 | Creator dashboard | On a phone |
 | --- | --- |

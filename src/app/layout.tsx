@@ -20,6 +20,7 @@ export async function generateMetadata(): Promise<Metadata> {
     title: { default: "Followthrough", template: "%s | Followthrough" },
     description,
     openGraph: { siteName: "Followthrough", description },
+    appleWebApp: { title: "Followthrough" },
     robots: env.demo ? { index: false } : undefined,
   };
 }
