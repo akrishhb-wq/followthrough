@@ -153,15 +153,24 @@ export interface Standing extends Progress {
   outcome: Enrolment["outcome"];
 }
 
+const PACKED = ["approved", "pending", "rejected"] as const;
+
 /** Everyone's standing in one challenge, best first. */
 export async function standings(ctx: Ctx, challenge: Challenge): Promise<Standing[]> {
   const [people, proof, taskRows, reviewed] = await Promise.all([
     ctx.db.select({ id: enrolments.id, userId: enrolments.userId, crew: enrolments.crew, auditResult: enrolments.auditResult, outcome: enrolments.outcome, name: users.name }).from(enrolments).innerJoin(users, eq(users.id, enrolments.userId)).where(and(eq(enrolments.challengeId, challenge.id), eq(enrolments.status, "active"))),
-    ctx.db.select({ enrolmentId: checkins.enrolmentId, day: checkins.day, taskId: checkins.taskId, status: checkins.status }).from(checkins).innerJoin(enrolments, eq(enrolments.id, checkins.enrolmentId)).where(eq(enrolments.challengeId, challenge.id)),
+    // One row a person, with each check in packed into a number. A big challenge has a hundred thousand, and every page view needs them.
+    ctx.db
+      .select({ enrolmentId: checkins.enrolmentId, packed: sql<number[]>`array_agg(${checkins.day} * 100 + ${tasks.position} * 10 + case ${checkins.status} when 'approved' then 0 when 'pending' then 1 else 2 end)` })
+      .from(checkins)
+      .innerJoin(enrolments, eq(enrolments.id, checkins.enrolmentId))
+      .innerJoin(tasks, eq(tasks.id, checkins.taskId))
+      .where(and(eq(enrolments.challengeId, challenge.id), eq(enrolments.status, "active")))
+      .groupBy(checkins.enrolmentId),
     ctx.db.select({ id: tasks.id }).from(tasks).where(eq(tasks.challengeId, challenge.id)),
     ctx.db.select({ userId: reviews.reviewerId, n: sql<number>`count(*)::int` }).from(reviews).innerJoin(checkins, eq(checkins.id, reviews.checkinId)).innerJoin(enrolments, eq(enrolments.id, checkins.enrolmentId)).where(and(eq(enrolments.challengeId, challenge.id), isNotNull(reviews.verdict))).groupBy(reviews.reviewerId),
   ]);
-  const byPerson = Map.groupBy(proof, (p) => p.enrolmentId);
+  const byPerson = new Map(proof.map((p) => [p.enrolmentId, p.packed.map((n) => ({ day: Math.floor(n / 100), taskId: String(Math.floor(n / 10) % 10), status: PACKED[n % 10]! }))]));
   const reviewCounts = new Map(reviewed.map((r) => [r.userId, r.n]));
   const today = dayNumber(challenge.startDate, challenge.timeZone, ctx.now());
   return people
@@ -178,7 +187,7 @@ export async function standings(ctx: Ctx, challenge: Challenge): Promise<Standin
         outcome: person.outcome,
       };
     })
-    .sort((a, b) => b.points - a.points || b.streak - a.streak || a.name.localeCompare(b.name));
+    .sort((a, b) => b.points - a.points || b.streak - a.streak || a.name.localeCompare(b.name) || a.enrolmentId.localeCompare(b.enrolmentId));
 }
 
 export async function myChallenges(ctx: Ctx, user: User) {
