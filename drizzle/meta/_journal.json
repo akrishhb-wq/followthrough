@@ -43,6 +43,13 @@
       "when": 1798540419035,
       "tag": "0005_interest_list",
       "breakpoints": true
+    },
+    {
+      "idx": 6,
+      "version": "7",
+      "when": 1798627221369,
+      "tag": "0006_places",
+      "breakpoints": true
     }
   ]
 }

@@ -1,11 +1,11 @@
 import { and, count, eq, isNull } from "drizzle-orm";
 import { stillHere } from "./auth";
-import { joinable } from "./challenges";
+import { joinable, placesLeft } from "./challenges";
 import type { Ctx } from "./context";
 import { need } from "./errors";
 import { challenges, interests, users, type User } from "./schema";
 
-/** Puts someone on the list to hear when a challenge they were too late for runs again. */
+/** Puts someone on the list to hear when a challenge that has started, filled up or finished runs again. */
 export async function askToHear(ctx: Ctx, user: User, challengeId: string): Promise<void> {
   need(user.name, "Add your name first.");
   await ctx.db.transaction(async (tx) => {
@@ -14,7 +14,7 @@ export async function askToHear(ctx: Ctx, user: User, challengeId: string): Prom
     const [row] = await tx.select({ challenge: challenges }).from(challenges).innerJoin(users, eq(users.id, challenges.creatorId)).where(and(eq(challenges.id, challengeId), isNull(users.deletedAt))).for("share", { of: challenges });
     need(row, "This challenge won't run again.");
     need(row.challenge.creatorId !== user.id, "You're running this one.");
-    need(!joinable(ctx, row.challenge), "You can still join this one.");
+    need(!joinable(ctx, row.challenge) || (await placesLeft(ctx, tx, row.challenge, user.id)) === 0, "You can still join this one.");
     await tx.insert(interests).values({ challengeId, userId: user.id, createdAt: ctx.now() }).onConflictDoNothing();
   });
 }

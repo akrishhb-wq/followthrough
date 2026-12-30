@@ -3,6 +3,9 @@ export const RULES = {
   lengths: [7, 14, 21, 30],
   maxTasks: 3,
   maxPerks: 3,
+  maxPlaces: 10_000,
+  /** How long a checkout keeps a place. A little longer than Stripe lets one stay open. */
+  holdMinutes: 35,
   /** Misses allowed in each block of seven days. */
   gracePerWeek: 1,
   reviewWindowHours: 72,

@@ -64,6 +64,8 @@ export const challenges = pgTable(
     reward: text("reward").notNull().default(""),
     /** Link or code shown only to finishers. */
     rewardDetail: text("reward_detail").notNull().default(""),
+    /** The most people who can be in it. Empty means no limit. */
+    places: integer("places"),
     status: text("status", { enum: ["open", "cancelled", "settled"] }).notNull().default("open"),
     /** When the words last changed. Someone joining has to have seen this version. */
     editedAt: at("edited_at"),
@@ -73,6 +75,7 @@ export const challenges = pgTable(
     index("challenges_creator").on(t.creatorId),
     // The database refuses a reward the creator's own share can't cover.
     check("reward_from_creator_share", sql`${t.cashBackCents} >= 0 and ${t.cashBackCents} <= ${t.priceCents} - round(${t.priceCents} * ${t.feeBps} / 10000.0)`),
+    check("places_positive", sql`${t.places} > 0`),
   ],
 );
 

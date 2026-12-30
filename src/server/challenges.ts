@@ -1,5 +1,5 @@
 import { randomBytes } from "node:crypto";
-import { and, asc, count, desc, eq, gte, inArray, sql } from "drizzle-orm";
+import { and, asc, count, desc, eq, gt, gte, inArray, ne, or, sql, type SQL } from "drizzle-orm";
 import { z } from "zod";
 import { maxCashBack, pricingProblem } from "@/lib/money";
 import { RULES } from "@/lib/rules";
@@ -22,6 +22,7 @@ export const challengeInput = z.object({
   timeZone: z.string().refine(isTimeZone),
   priceCents: z.number().int().min(0),
   cashBackCents: z.number().int().min(0),
+  places: z.number().int().min(1).max(RULES.maxPlaces).nullable().default(null),
   reward: z.string().trim().max(200),
   rewardDetail: z.string().trim().max(500),
   tasks: z.array(z.object({ title: line(80), proof: z.enum(["photo", "note"]), guide: line(200) })).min(1).max(RULES.maxTasks),
@@ -37,14 +38,14 @@ export type WordsInput = z.infer<typeof wordsInput>;
 
 const FIELD_NAMES: Record<string, string> = {
   title: "title", summary: "summary", lengthDays: "length", startDate: "start date", timeZone: "time zone",
-  priceCents: "price", cashBackCents: "cash back", reward: "reward", rewardDetail: "reward details", tasks: "daily tasks", perks: "points perks",
+  priceCents: "price", cashBackCents: "cash back", places: "places", reward: "reward", rewardDetail: "reward details", tasks: "daily tasks", perks: "points perks",
 };
 
 function read<T>(schema: z.ZodType<T>, raw: unknown): T {
   const parsed = schema.safeParse(raw);
   if (parsed.success) return parsed.data;
   const field = String(parsed.error.issues[0]?.path[0] ?? "");
-  throw new UserError(`Check the ${FIELD_NAMES[field] ?? "form"}. Something is missing or too long.`);
+  throw new UserError(`Check the ${FIELD_NAMES[field] ?? "form"}. Something is missing, too long or out of range.`);
 }
 
 /** The rules every published word has to pass, first time or edited. */
@@ -119,6 +120,7 @@ export async function challengeToCopy(ctx: Ctx, user: User, id: string) {
     timeZone: c.timeZone,
     priceCents: c.priceCents,
     cashBackCents: c.cashBackCents,
+    places: c.places,
     reward: c.reward,
     rewardDetail: c.rewardDetail,
     tasks: taskRows.map((t) => ({ title: t.title, proof: t.proof, guide: t.guide })),
@@ -126,7 +128,7 @@ export async function challengeToCopy(ctx: Ctx, user: User, id: string) {
   };
 }
 
-/** Changes the words and nothing else: the price, cash back, dates, kind of proof and points stay as published. */
+/** Changes the words and nothing else: the price, cash back, places, dates, kind of proof and points stay as published. */
 export async function editWords(ctx: Ctx, user: User, id: string, raw: unknown): Promise<void> {
   const words = read(wordsInput, raw);
   await ctx.db.transaction(async (tx) => {
@@ -167,15 +169,26 @@ export async function challengeBySlug(ctx: Ctx, slug: string) {
 /** Joining stays open until the end of day 1. */
 export const joinable = (ctx: Ctx, c: Challenge) => c.status === "open" && dayNumber(c.startDate, c.timeZone, ctx.now()) <= 1;
 
+/** Everyone in, and anyone who might be paying right now. */
+const taking = (now: Date) => or(eq(enrolments.status, "active"), and(eq(enrolments.status, "pending_payment"), gt(enrolments.createdAt, new Date(now.getTime() - RULES.holdMinutes * 60_000))));
+
+/** How many more people fit, or null if there's no limit. A person's own place or open checkout never counts against them. */
+export async function placesLeft(ctx: Ctx, db: Db, c: Pick<Challenge, "id" | "places">, forUser = ""): Promise<number | null> {
+  if (c.places === null) return null;
+  const [taken] = await db.select({ n: count() }).from(enrolments).where(and(eq(enrolments.challengeId, c.id), ne(enrolments.userId, forUser), taking(ctx.now())));
+  return Math.max(0, c.places - taken!.n);
+}
+
 export async function openChallenges(ctx: Ctx, limit = 12) {
+  const people = (which: SQL | undefined) => sql<number>`(select count(*)::int from ${enrolments} where ${enrolments.challengeId} = ${challenges.id} and ${which})`;
   const rows = await ctx.db
-    .select({ challenge: challenges, creator: users.name, joined: sql<number>`(select count(*)::int from ${enrolments} where ${enrolments.challengeId} = ${challenges.id} and ${enrolments.status} = 'active')` })
+    .select({ challenge: challenges, creator: users.name, joined: people(eq(enrolments.status, "active")), taken: people(taking(ctx.now())) })
     .from(challenges)
     .innerJoin(users, eq(users.id, challenges.creatorId))
     .where(and(eq(challenges.status, "open"), gte(challenges.startDate, addDays(localDate(ctx.now(), "UTC"), -1))))
     .orderBy(asc(challenges.startDate))
     .limit(limit);
-  return rows.filter((r) => joinable(ctx, r.challenge));
+  return rows.filter((r) => joinable(ctx, r.challenge)).map(({ taken, ...r }) => ({ ...r, left: r.challenge.places === null ? null : Math.max(0, r.challenge.places - taken) }));
 }
 
 /** Challenges search engines should know about: anything open or running. */

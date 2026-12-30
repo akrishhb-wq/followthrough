@@ -90,6 +90,7 @@ export async function exportData(ctx: Ctx, user: User) {
       priceCents: c.priceCents,
       platformFeeBps: c.feeBps,
       cashBackCents: c.cashBackCents,
+      places: c.places,
       reward: c.reward,
       rewardDetail: c.rewardDetail,
       status: c.status,

@@ -70,6 +70,29 @@ describe.skipIf(!url)("on a real Postgres server", () => {
       expect(results.filter((r) => r.status === "fulfilled")).toHaveLength(1);
     }
   });
+  it("never gives out more places than there are when people join and pay together", async () => {
+    const db = await openDb(url);
+    await db.execute(sql`truncate users, login_codes, challenges, audit_log cascade`);
+    const w = await world({ db });
+    const people = await Promise.all(Array.from({ length: 8 }, (_, i) => w.person(`P${i}`)));
+    const free = await w.challenge({ priceCents: 0, cashBackCents: 0, places: 3 });
+    const joined = await Promise.allSettled(people.map((p) => w.joinAs(p, free)));
+    expect(joined.filter((j) => j.status === "fulfilled")).toHaveLength(3);
+
+    // Two people pay late for the last place, while a third is joining.
+    const paid = await w.challenge({ places: 1 });
+    const checkouts = [];
+    for (const [i, p] of people.slice(0, 2).entries()) {
+      w.at(`2027-01-31T0${i}:00:00Z`);
+      const { checkoutUrl } = await join(w.ctx, p, { challengeId: paid.id, acceptedRules: true, adult: true });
+      checkouts.push((await w.ctx.payments!.paid(new URL(checkoutUrl!).searchParams.get("session")!))!);
+    }
+    w.at("2027-01-31T03:00:00Z");
+    await Promise.allSettled([...checkouts.map((c) => confirmPayment(w.ctx, c)), w.joinAs(people[2]!, paid)]);
+    const rows = await db.select().from(enrolments).where(eq(enrolments.challengeId, paid.id));
+    expect(rows.filter((r) => r.status === "active")).toHaveLength(1);
+    expect(w.moves.filter((m) => m.kind === "refund")).toHaveLength(rows.filter((r) => r.status === "refunded").length);
+  });
   it("tells each person once when a challenge is published twice while someone deletes their account", async () => {
     const db = await openDb(url);
     await db.execute(sql`truncate users, login_codes, challenges, audit_log cascade`);

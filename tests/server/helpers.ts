@@ -59,6 +59,7 @@ export async function world(options: { demo?: boolean; db?: Db } = {}) {
       timeZone: "Australia/Sydney",
       priceCents: 4000,
       cashBackCents: 2000,
+      places: null,
       reward: "A group call",
       rewardDetail: "https://example.com/call",
       tasks: [{ title: "Read 20 pages", proof: "note", guide: "What did you read?" }],

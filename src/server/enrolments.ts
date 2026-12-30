@@ -5,11 +5,15 @@ import { progress, type Progress } from "@/lib/progress";
 import { dayNumber } from "@/lib/time";
 import { stillHere } from "./auth";
 import type { Ctx } from "./context";
+import type { Db } from "./db";
 import { need } from "./errors";
-import { joinable, wordsVersion } from "./challenges";
+import { joinable, placesLeft, wordsVersion } from "./challenges";
 import { refundEnrolment, runLedger } from "./settlement";
 import type { PaidCheckout } from "./payments";
-import { appeals, auditLog, challenges, checkins, enrolments, ledger, nudges, perks, reviews, tasks, users, type Challenge, type Enrolment, type User } from "./schema";
+import { appeals, auditLog, challenges, checkins, enrolments, interests, ledger, nudges, perks, reviews, tasks, users, type Challenge, type Enrolment, type User } from "./schema";
+
+/** Someone who got in no longer needs to hear about the next one. */
+const stopWaiting = (tx: Db, e: Enrolment) => tx.delete(interests).where(and(eq(interests.challengeId, e.challengeId), eq(interests.userId, e.userId)));
 
 export async function join(
   ctx: Ctx,
@@ -39,20 +43,23 @@ export async function join(
     adultConfirmedAt: input.adult ? now : null,
     joinedAt: challenge.priceCents === 0 ? now : null,
   };
-  const [enrolment] = await ctx.db.transaction(async (tx) => {
+  const enrolment = await ctx.db.transaction(async (tx) => {
     await stillHere(tx, user);
-    // Held until this place exists, so the challenge can't be edited or cancelled in between.
-    const [current] = await tx.select().from(challenges).where(eq(challenges.id, challenge.id)).for("share");
+    // Held until this place exists, so the challenge can't be edited or cancelled in between. With a limit, people also go one at a time.
+    const [current] = await tx.select().from(challenges).where(eq(challenges.id, challenge.id)).for(challenge.places === null ? "share" : "no key update");
     need(current && joinable(ctx, current), "This challenge isn't taking new people.");
     need(wordsVersion(current) === (input.version ?? wordsVersion(challenge)), "The creator just changed the wording. Reload the page and read it again before you join.");
-    return tx
+    need((await placesLeft(ctx, tx, current, user.id)) !== 0, "This challenge is full.");
+    const [place] = await tx
       .insert(enrolments)
       .values({ ...values, challengeId: challenge.id, userId: user.id, inviteCode, createdAt: now })
-      // Someone who left the checkout page can start again. Anyone already in can't.
-      .onConflictDoUpdate({ target: [enrolments.challengeId, enrolments.userId], set: values, setWhere: eq(enrolments.status, "pending_payment") })
+      // Someone who left the checkout page can start again, and the new checkout gets its own full time. Anyone already in can't.
+      .onConflictDoUpdate({ target: [enrolments.challengeId, enrolments.userId], set: { ...values, createdAt: now }, setWhere: eq(enrolments.status, "pending_payment") })
       .returning();
+    need(place, "You've already joined or left this challenge.");
+    if (place.status === "active") await stopWaiting(tx, place);
+    return place;
   });
-  need(enrolment, "You've already joined or left this challenge.");
   if (challenge.priceCents === 0) return { enrolment, checkoutUrl: null };
 
   const checkout = await ctx.payments!.checkout({
@@ -71,6 +78,9 @@ export async function join(
 export async function confirmPayment(ctx: Ctx, paid: PaidCheckout): Promise<Enrolment | null> {
   const now = ctx.now();
   const result = await ctx.db.transaction(async (tx) => {
+    // With a limit, wait for anyone joining at this moment. The challenge comes before the place, as it does when one is cancelled.
+    const [about] = await tx.select({ id: challenges.id, places: challenges.places }).from(enrolments).innerJoin(challenges, eq(challenges.id, enrolments.challengeId)).where(eq(enrolments.id, paid.enrolmentId));
+    if (about && about.places !== null) await tx.select({ id: challenges.id }).from(challenges).where(eq(challenges.id, about.id)).for("no key update");
     const [row] = await tx.select({ enrolment: enrolments, challenge: challenges }).from(enrolments).innerJoin(challenges, eq(challenges.id, enrolments.challengeId)).where(eq(enrolments.id, paid.enrolmentId)).for("update", { of: enrolments });
     if (!row) return null;
     const { enrolment, challenge } = row;
@@ -93,8 +103,11 @@ export async function confirmPayment(ctx: Ctx, paid: PaidCheckout): Promise<Enro
     if (enrolment.status === "refunded") {
       // The challenge was called off while they were paying.
       await tx.insert(ledger).values({ key: `refund:${enrolment.id}`, enrolmentId: enrolment.id, kind: "refund", amountCents: paid.amountCents, status: "pending" }).onConflictDoNothing();
-    } else if (!joinable(ctx, challenge)) {
+    } else if (!joinable(ctx, challenge) || (await placesLeft(ctx, tx, challenge, enrolment.userId)) === 0) {
+      // Joining closed, or the last place went to someone else after this checkout ran out of time.
       await refundEnrolment(tx, updated!, now);
+    } else {
+      await stopWaiting(tx, updated!);
     }
     return { enrolment: updated!, duplicate: false };
   });
@@ -205,6 +218,8 @@ export async function participantView(ctx: Ctx, user: User, id: string) {
   return {
     enrolment,
     challenge,
+    /** They paid, but were refunded in the same moment because there was no place for them. */
+    tooLate: enrolment.status === "refunded" && enrolment.joinedAt !== null && enrolment.joinedAt.getTime() === enrolment.settledAt?.getTime(),
     tasks: taskRows,
     checkins: proof,
     nudges: nudgeRows,
