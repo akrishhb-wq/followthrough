@@ -3,8 +3,10 @@ import { notFound } from "next/navigation";
 import { cancel, nudge, reviewAsCreator } from "@/app/actions";
 import { ActionForm } from "@/components/action-form";
 import { CopyLink } from "@/components/copy";
+import { Pages } from "@/components/pages";
 import { Decide, Evidence } from "@/components/verdict";
 import { money, percent, plural, shortDate } from "@/lib/format";
+import { paged } from "@/lib/paging";
 import { isOver } from "@/server/challenges";
 import { dashboard } from "@/server/dashboard";
 import { UserError } from "@/server/errors";
@@ -13,15 +15,16 @@ import { ctx, requireUser } from "@/server/session";
 
 export const metadata = { title: "Dashboard" };
 
-export default async function Dashboard({ params }: PageProps<"/creator/[id]">) {
-  const { id } = await params;
+export default async function Dashboard({ params, searchParams }: PageProps<"/creator/[id]">) {
+  const [{ id }, query] = await Promise.all([params, searchParams]);
   const user = await requireUser(`/creator/${id}`);
   const c = await ctx();
-  const d = await dashboard(c, user, id).catch((error: unknown) => {
+  const d = await dashboard(c, user, id, query.proof).catch((error: unknown) => {
     if (error instanceof UserError) notFound();
     throw error;
   });
   const { challenge, today } = d;
+  const people = paged(query.people, d.people.length, 100);
   const started = today >= 1;
   const over = today > challenge.lengthDays;
   const open = challenge.status === "open";
@@ -42,7 +45,7 @@ export default async function Dashboard({ params }: PageProps<"/creator/[id]">) 
       </header>
 
       <dl className="figures">
-        <div><dt>Joined</dt><dd>{d.people.length}{challenge.places !== null && ` of ${challenge.places}`}</dd></div>
+        <div><dt>Joined</dt><dd>{d.people.length.toLocaleString("en-AU")}{challenge.places !== null && ` of ${challenge.places.toLocaleString("en-AU")}`}</dd></div>
         <div><dt>{!over ? "On track" : open ? "Finished so far" : "Finished"}</dt><dd>{percent(over ? d.finished : d.onTrack, d.people.length)}</dd></div>
         <div><dt>Most drop off on</dt><dd>{d.dropOff ? `Day ${d.dropOff.day}` : "–"}</dd></div>
         <div><dt>Flagged proof</dt><dd>{d.flagged}</dd></div>
@@ -58,15 +61,15 @@ export default async function Dashboard({ params }: PageProps<"/creator/[id]">) 
               <div className="bars" role="img" aria-label={d.daily.filter((x) => x.checkedIn !== null).map((x) => `Day ${x.day}: ${x.checkedIn}`).join(", ")}>
                 {d.daily.map((x) => <i key={x.day} title={x.checkedIn === null ? `Day ${x.day}` : `Day ${x.day}: ${x.checkedIn} checked in`} className={x.checkedIn === null ? "none" : x.day === d.dropOff?.day ? "drop" : undefined} style={{ height: `${((x.checkedIn ?? 0) / d.people.length) * 100}%` }} />)}
               </div>
-              <p className="soft small">Full height is all {d.people.length}.{d.dropOff && ` Red marks day ${d.dropOff.day}, when ${plural(d.dropOff.people, "person", "people")} fell out.`}</p>
+              <p className="soft small">Full height is all {d.people.length.toLocaleString("en-AU")}.{d.dropOff && ` Red marks day ${d.dropOff.day}, when ${plural(d.dropOff.people, "person", "people")} fell out.`}</p>
             </section>
           )}
 
-          <section className="stack">
+          <section id="proof" className="stack">
             <h2>Proof waiting</h2>
-            {d.queue.length ? (
+            {d.queue.rows.length ? (
               <ul className="list">
-                {d.queue.map((q) => (
+                {d.queue.rows.map((q) => (
                   <li key={q.id} className="stack">
                     <p><strong>{q.name}</strong>, day {q.day}: {q.task}. {q.route === "peers" && <span className="soft">Participants are checking this too.</span>}</p>
                     {q.flags.map((f) => <p key={f} className="error">{f}</p>)}
@@ -76,10 +79,11 @@ export default async function Dashboard({ params }: PageProps<"/creator/[id]">) 
                 ))}
               </ul>
             ) : <p className="note">Nothing waiting for you.</p>}
+            <Pages of={d.queue.page} name="proof" label="Proof" at="proof" query={query} />
           </section>
 
           {d.people.length > 0 && (
-            <section className="stack">
+            <section id="people" className="stack">
               <div className="row between">
                 <h2>People</h2>
                 <a href={`/api/people/${challenge.id}`}>Download as CSV</a>
@@ -87,10 +91,10 @@ export default async function Dashboard({ params }: PageProps<"/creator/[id]">) 
               <div className="scroll" role="region" aria-label="People" tabIndex={0}>
                 <table>
                   <thead><tr><th>Name</th><th>Standing</th><th className="r">Days done</th><th className="r">Streak</th></tr></thead>
-                  <tbody>{d.people.slice(0, 100).map((p) => <tr key={p.enrolmentId}><td>{p.name}</td><td>{standingWord(p)}</td><td className="r">{p.daysDone}</td><td className="r">{p.streak}</td></tr>)}</tbody>
+                  <tbody>{d.people.slice(people.skip, people.skip + people.size).map((p) => <tr key={p.enrolmentId}><td>{p.name}</td><td>{standingWord(p)}</td><td className="r">{p.daysDone}</td><td className="r">{p.streak}</td></tr>)}</tbody>
                 </table>
               </div>
-              {d.people.length > 100 && <p className="soft">Showing the top 100 of {d.people.length}.</p>}
+              <Pages of={people} name="people" label="People" at="people" query={query} />
             </section>
           )}
         </div>

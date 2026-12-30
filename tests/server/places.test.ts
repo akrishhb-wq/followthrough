@@ -36,9 +36,9 @@ describe("a limit on places", () => {
   it("turns people away once it's full, and opens again when someone leaves", async () => {
     const c = await w.challenge({ ...free, places: 2 });
     const a = await w.joinAs(ann, c);
-    expect((await openChallenges(w.ctx))[0]).toMatchObject({ joined: 1, left: 1 });
+    expect((await openChallenges(w.ctx)).rows[0]).toMatchObject({ joined: 1, left: 1 });
     await w.joinAs(bob, c);
-    expect((await openChallenges(w.ctx))[0]).toMatchObject({ joined: 2, left: 0 });
+    expect((await openChallenges(w.ctx)).rows[0]).toMatchObject({ joined: 2, left: 0 });
     await expect(w.joinAs(cat, c)).rejects.toThrow("full");
     await leave(w.ctx, ann, a.id);
     await w.joinAs(cat, c);

@@ -1,5 +1,6 @@
 import { notFound } from "next/navigation";
 import { ruleOnAppeal, ruleOnAudit } from "@/app/actions";
+import { Pages } from "@/components/pages";
 import { Decide, Evidence } from "@/components/verdict";
 import { dateTime, money, percent, plural } from "@/lib/format";
 import { adminQueue } from "@/server/appeals";
@@ -9,11 +10,12 @@ import { ctx, requireUser } from "@/server/session";
 
 export const metadata = { title: "Admin" };
 
-export default async function Admin() {
+export default async function Admin({ searchParams }: PageProps<"/admin">) {
+  const query = await searchParams;
   const user = await requireUser("/admin");
   const c = await ctx();
   if (!isAdmin(c, user)) notFound();
-  const [queue, log, rate] = await Promise.all([adminQueue(c, user), decisionLog(c), paidFinishRate(c)]);
+  const [queue, log, rate] = await Promise.all([adminQueue(c, user, query), decisionLog(c, query.log), paidFinishRate(c)]);
   return (
     <main className="narrow stack wide">
       <header className="stack">
@@ -21,12 +23,13 @@ export default async function Admin() {
         {rate.people > 0 && <p>{percent(rate.finished, rate.people)} of {plural(rate.people, "paid place")} finished. The target is 40%.</p>}
       </header>
       {queue.stuck.length > 0 && (
-        <section className="stack">
+        <section id="money" className="stack">
           <h2>Money that hasn&apos;t moved</h2>
           {queue.stuck.map((s) => <p key={s.key} className="error">{s.kind.replaceAll("_", " ")} of {money(s.amountCents)} failed {s.attempts} times: {s.error}</p>)}
+          <Pages of={queue.moneyPage} name="money" label="Money" at="money" query={query} />
         </section>
       )}
-      <section className="stack">
+      <section id="appeals" className="stack">
         <h2>Appeals and refund requests</h2>
         {queue.appeals.length ? (
           <ul className="list">
@@ -40,8 +43,9 @@ export default async function Admin() {
             ))}
           </ul>
         ) : <p className="note">Nothing open.</p>}
+        <Pages of={queue.appealPage} name="appeals" label="Appeals" at="appeals" query={query} />
       </section>
-      <section className="stack">
+      <section id="checks" className="stack">
         <h2>Checks before payout</h2>
         {queue.audits.length ? (
           <ul className="list">
@@ -55,10 +59,12 @@ export default async function Admin() {
             ))}
           </ul>
         ) : <p className="note">Nothing to check.</p>}
+        <Pages of={queue.checkPage} name="checks" label="Checks" at="checks" query={query} />
       </section>
-      <section className="stack">
+      <section id="log" className="stack">
         <h2>Decision log</h2>
-        <div className="scroll" role="region" aria-label="Decision log" tabIndex={0}><table><thead><tr><th>When</th><th>What</th><th>Why</th></tr></thead><tbody>{log.map((l) => <tr key={l.id}><td className="soft">{dateTime(l.createdAt, "Australia/Sydney")}</td><td>{l.action}</td><td>{String(l.detail.note ?? l.detail.reason ?? "")}</td></tr>)}</tbody></table></div>
+        <div className="scroll" role="region" aria-label="Decision log" tabIndex={0}><table><thead><tr><th>When</th><th>What</th><th>Why</th></tr></thead><tbody>{log.rows.map((l) => <tr key={l.id}><td className="soft">{dateTime(l.createdAt, "Australia/Sydney")}</td><td>{l.action}</td><td>{String(l.detail.note ?? l.detail.reason ?? "")}</td></tr>)}</tbody></table></div>
+        <Pages of={log.page} name="log" label="Decision log" at="log" query={query} />
       </section>
     </main>
   );

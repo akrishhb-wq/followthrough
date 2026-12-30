@@ -1,4 +1,5 @@
-import { and, asc, eq, isNotNull, isNull, sql } from "drizzle-orm";
+import { and, asc, count, eq, isNotNull, isNull, sql } from "drizzle-orm";
+import { paged } from "@/lib/paging";
 import { dayNumber } from "@/lib/time";
 import { isAdmin } from "./auth";
 import { appealDeadline } from "./checkins";
@@ -70,8 +71,18 @@ export async function decideAudit(ctx: Ctx, admin: User, enrolmentId: string, pa
   });
 }
 
-export async function adminQueue(ctx: Ctx, admin: User) {
+const ADMIN_PAGE = 25;
+
+export async function adminQueue(ctx: Ctx, admin: User, asked: { appeals?: unknown; checks?: unknown; money?: unknown } = {}) {
   need(isAdmin(ctx, admin), "Admins only.");
+  const toCheck = and(eq(enrolments.status, "active"), isNotNull(enrolments.auditReason), isNull(enrolments.auditResult), isNull(enrolments.outcome));
+  const notMoved = and(eq(ledger.status, "pending"), sql`${ledger.attempts} > 0`);
+  const [[openCount], [checkCount], [moneyCount]] = await Promise.all([
+    ctx.db.select({ n: count() }).from(appeals).where(eq(appeals.status, "open")),
+    ctx.db.select({ n: count() }).from(enrolments).where(toCheck),
+    ctx.db.select({ n: count() }).from(ledger).where(notMoved),
+  ]);
+  const [appealPage, checkPage, moneyPage] = [paged(asked.appeals, openCount!.n, ADMIN_PAGE), paged(asked.checks, checkCount!.n, ADMIN_PAGE), paged(asked.money, moneyCount!.n, ADMIN_PAGE)];
   const [open, audits, stuck] = await Promise.all([
     ctx.db
       .select({ appeal: appeals, name: users.name, email: users.email, challenge: challenges.title, priceCents: challenges.priceCents, task: tasks.title, proof: { id: checkins.id, day: checkins.day, note: checkins.note, codeWord: checkins.codeWord, reason: checkins.reason, hasPhoto: sql<boolean>`${checkins.photo} is not null` } })
@@ -82,14 +93,19 @@ export async function adminQueue(ctx: Ctx, admin: User) {
       .leftJoin(checkins, eq(checkins.id, appeals.checkinId))
       .leftJoin(tasks, eq(tasks.id, checkins.taskId))
       .where(eq(appeals.status, "open"))
-      .orderBy(asc(appeals.createdAt)),
+      .orderBy(asc(appeals.createdAt), asc(appeals.id))
+      .limit(appealPage.size)
+      .offset(appealPage.skip),
     ctx.db
       .select({ id: enrolments.id, reason: enrolments.auditReason, name: users.name, challenge: challenges.title, cashBackCents: challenges.cashBackCents, proofIds: sql<string[]>`array(select ${checkins.id} from ${checkins} where ${checkins.enrolmentId} = ${enrolments.id} and ${checkins.photo} is not null order by ${checkins.day})` })
       .from(enrolments)
       .innerJoin(users, eq(users.id, enrolments.userId))
       .innerJoin(challenges, eq(challenges.id, enrolments.challengeId))
-      .where(and(eq(enrolments.status, "active"), isNotNull(enrolments.auditReason), isNull(enrolments.auditResult), isNull(enrolments.outcome))),
-    ctx.db.select().from(ledger).where(and(eq(ledger.status, "pending"), sql`${ledger.attempts} > 0`)),
+      .where(toCheck)
+      .orderBy(asc(enrolments.createdAt), asc(enrolments.id))
+      .limit(checkPage.size)
+      .offset(checkPage.skip),
+    ctx.db.select().from(ledger).where(notMoved).orderBy(asc(ledger.createdAt), asc(ledger.key)).limit(moneyPage.size).offset(moneyPage.skip),
   ]);
-  return { appeals: open, audits, stuck };
+  return { appeals: open, appealPage, audits, checkPage, stuck, moneyPage };
 }

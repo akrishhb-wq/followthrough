@@ -1,5 +1,6 @@
-import { and, desc, eq, gt, isNotNull, sql } from "drizzle-orm";
+import { and, count, desc, eq, gt, isNotNull, sql } from "drizzle-orm";
 import { split } from "@/lib/money";
+import { paged } from "@/lib/paging";
 import { dayNumber } from "@/lib/time";
 import { creatorQueue } from "./checkins";
 import { canEditWords, ownedChallenge } from "./challenges";
@@ -22,11 +23,11 @@ export async function creatorChallenges(ctx: Ctx, user: User) {
   return rows.map((challenge) => ({ challenge, joined: count(joined, challenge.id), waiting: count(waiting, challenge.id), finished: count(finished, challenge.id), today: dayNumber(challenge.startDate, challenge.timeZone, ctx.now()) }));
 }
 
-export async function dashboard(ctx: Ctx, user: User, challengeId: string) {
+export async function dashboard(ctx: Ctx, user: User, challengeId: string, queuePage?: unknown) {
   const challenge = await ownedChallenge(ctx, user, challengeId);
   const [people, queue, posts, money, flagged, editable, interested] = await Promise.all([
     standings(ctx, challenge),
-    creatorQueue(ctx, challengeId),
+    creatorQueue(ctx, challengeId, queuePage),
     ctx.db.select().from(nudges).where(eq(nudges.challengeId, challengeId)).orderBy(desc(nudges.createdAt)),
     ctx.db.select({ kind: ledger.kind, cents: sql<number>`coalesce(sum(${ledger.amountCents}), 0)::int` }).from(ledger).innerJoin(enrolments, eq(enrolments.id, ledger.enrolmentId)).where(eq(enrolments.challengeId, challengeId)).groupBy(ledger.kind),
     ctx.db.select({ n: sql<number>`count(*)::int` }).from(checkins).innerJoin(enrolments, eq(enrolments.id, checkins.enrolmentId)).where(and(eq(enrolments.challengeId, challengeId), sql`cardinality(${checkins.flags}) > 0`)),
@@ -81,7 +82,9 @@ export async function paidFinishRate(ctx: Ctx): Promise<{ finished: number; peop
   return row!;
 }
 
-export async function decisionLog(ctx: Ctx, limit = 50) {
-  return ctx.db.select().from(auditLog).orderBy(desc(auditLog.createdAt)).limit(limit);
+export async function decisionLog(ctx: Ctx, asked?: unknown) {
+  const [all] = await ctx.db.select({ n: count() }).from(auditLog);
+  const page = paged(asked, all!.n, 50);
+  return { page, rows: await ctx.db.select().from(auditLog).orderBy(desc(auditLog.createdAt), desc(auditLog.id)).limit(page.size).offset(page.skip) };
 }
 

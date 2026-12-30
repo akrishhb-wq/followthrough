@@ -1,5 +1,6 @@
-import { and, eq, isNotNull, isNull, ne, notInArray, sql } from "drizzle-orm";
+import { and, count, eq, isNotNull, isNull, ne, notInArray, sql } from "drizzle-orm";
 import { codeWord } from "@/lib/codeword";
+import { paged } from "@/lib/paging";
 import { RULES } from "@/lib/rules";
 import { addDays, dayNumber, endsAt, HOUR, startOfDay } from "@/lib/time";
 import type { Ctx } from "./context";
@@ -175,16 +176,24 @@ export async function creatorVerdict(ctx: Ctx, user: User, checkinId: string, ve
   });
 }
 
-export async function creatorQueue(ctx: Ctx, challengeId: string) {
-  return ctx.db
+const QUEUE_PAGE = 50;
+
+export async function creatorQueue(ctx: Ctx, challengeId: string, asked?: unknown) {
+  const waiting = and(eq(enrolments.challengeId, challengeId), eq(enrolments.status, "active"), eq(checkins.status, "pending"));
+  const [all] = await ctx.db.select({ n: count() }).from(checkins).innerJoin(enrolments, eq(enrolments.id, checkins.enrolmentId)).where(waiting);
+  const page = paged(asked, all!.n, QUEUE_PAGE);
+  const rows = await ctx.db
     .select({ id: checkins.id, day: checkins.day, codeWord: checkins.codeWord, note: checkins.note, flags: checkins.flags, route: checkins.route, hasPhoto: sql<boolean>`${checkins.photo} is not null`, task: tasks.title, name: users.name })
     .from(checkins)
     .innerJoin(tasks, eq(tasks.id, checkins.taskId))
     .innerJoin(enrolments, eq(enrolments.id, checkins.enrolmentId))
     .innerJoin(users, eq(users.id, enrolments.userId))
-    .where(and(eq(enrolments.challengeId, challengeId), eq(enrolments.status, "active"), eq(checkins.status, "pending")))
-    .orderBy(sql`cardinality(${checkins.flags}) desc`, sql`case ${checkins.route} when 'creator' then 0 else 1 end`, checkins.createdAt)
-    .limit(50);
+    .where(waiting)
+    // The id settles ties, so nothing shows on two pages or none.
+    .orderBy(sql`cardinality(${checkins.flags}) desc`, sql`case ${checkins.route} when 'creator' then 0 else 1 end`, checkins.createdAt, checkins.id)
+    .limit(page.size)
+    .offset(page.skip);
+  return { rows, page };
 }
 
 /** Photos are private: the person, the creator, assigned reviewers and admins only. */

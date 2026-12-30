@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { Calendar } from "@/components/calendar";
 import { ChallengeList } from "@/components/challenge-list";
+import { Pages } from "@/components/pages";
 import { RULES } from "@/lib/rules";
 import type { DayState } from "@/lib/progress";
 import { openChallenges } from "@/server/challenges";
@@ -8,8 +9,9 @@ import { ctx } from "@/server/session";
 
 const EXAMPLE: DayState[] = Array.from({ length: 21 }, (_, i) => (i === 9 ? "grace" : i < 16 ? "done" : i === 16 ? "today" : "ahead"));
 
-export default async function Home() {
-  const rows = await openChallenges(await ctx());
+export default async function Home({ searchParams }: PageProps<"/">) {
+  const query = await searchParams;
+  const { rows, page } = await openChallenges(await ctx(), query.page);
   return (
     <main className="stack wide">
       <section className="hero">
@@ -29,7 +31,10 @@ export default async function Home() {
       <section id="open" className="stack">
         <h2>Open challenges</h2>
         {rows.length ? (
-          <ChallengeList rows={rows} />
+          <>
+            <ChallengeList rows={rows} />
+            <Pages of={page} name="page" label="Open challenges" at="open" query={query} />
+          </>
         ) : (
           <p>Nothing is open right now. <Link href="/creator/new">Start the first one</Link>.</p>
         )}

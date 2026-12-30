@@ -2,6 +2,7 @@ import { randomBytes } from "node:crypto";
 import { and, asc, count, desc, eq, gt, gte, inArray, ne, or, sql, type SQL } from "drizzle-orm";
 import { z } from "zod";
 import { maxCashBack, pricingProblem } from "@/lib/money";
+import { paged } from "@/lib/paging";
 import { RULES } from "@/lib/rules";
 import { screen } from "@/lib/screening";
 import { addDays, dayNumber, isDate, isTimeZone, localDate } from "@/lib/time";
@@ -167,7 +168,7 @@ export async function challengeBySlug(ctx: Ctx, slug: string) {
 }
 
 /** Joining stays open until the end of day 1. */
-export const joinable = (ctx: Ctx, c: Challenge) => c.status === "open" && dayNumber(c.startDate, c.timeZone, ctx.now()) <= 1;
+export const joinable = (ctx: Ctx, c: Pick<Challenge, "status" | "startDate" | "timeZone">) => c.status === "open" && dayNumber(c.startDate, c.timeZone, ctx.now()) <= 1;
 
 /** Everyone in, and anyone who might be paying right now. */
 const taking = (now: Date) => or(eq(enrolments.status, "active"), and(eq(enrolments.status, "pending_payment"), gt(enrolments.createdAt, new Date(now.getTime() - RULES.holdMinutes * 60_000))));
@@ -179,16 +180,24 @@ export async function placesLeft(ctx: Ctx, db: Db, c: Pick<Challenge, "id" | "pl
   return Math.max(0, c.places - taken!.n);
 }
 
-export async function openChallenges(ctx: Ctx, limit = 12) {
+/** Challenges people can still join, soonest first, a page at a time. */
+export async function openChallenges(ctx: Ctx, asked?: unknown) {
+  // Whether joining is still open depends on each one's time zone, so that comes before cutting a page.
+  const all = await ctx.db
+    .select({ id: challenges.id, status: challenges.status, startDate: challenges.startDate, timeZone: challenges.timeZone })
+    .from(challenges)
+    .where(and(eq(challenges.status, "open"), gte(challenges.startDate, addDays(localDate(ctx.now(), "UTC"), -1))))
+    .orderBy(asc(challenges.startDate), asc(challenges.id));
+  const open = all.filter((c) => joinable(ctx, c));
+  const page = paged(asked, open.length, 12);
   const people = (which: SQL | undefined) => sql<number>`(select count(*)::int from ${enrolments} where ${enrolments.challengeId} = ${challenges.id} and ${which})`;
   const rows = await ctx.db
     .select({ challenge: challenges, creator: users.name, joined: people(eq(enrolments.status, "active")), taken: people(taking(ctx.now())) })
     .from(challenges)
     .innerJoin(users, eq(users.id, challenges.creatorId))
-    .where(and(eq(challenges.status, "open"), gte(challenges.startDate, addDays(localDate(ctx.now(), "UTC"), -1))))
-    .orderBy(asc(challenges.startDate))
-    .limit(limit);
-  return rows.filter((r) => joinable(ctx, r.challenge)).map(({ taken, ...r }) => ({ ...r, left: r.challenge.places === null ? null : Math.max(0, r.challenge.places - taken) }));
+    .where(inArray(challenges.id, open.slice(page.skip, page.skip + page.size).map((c) => c.id)))
+    .orderBy(asc(challenges.startDate), asc(challenges.id));
+  return { page, rows: rows.map(({ taken, ...r }) => ({ ...r, left: r.challenge.places === null ? null : Math.max(0, r.challenge.places - taken) })) };
 }
 
 /** Challenges search engines should know about: anything open or running. */

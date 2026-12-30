@@ -141,7 +141,7 @@ export default async function Enrolment({ params }: PageProps<"/e/[id]">) {
           <dl className="facts">
             <div><dt>Streak</dt><dd>{plural(me.streak, "day")}</dd></div>
             <div><dt>Points</dt><dd>{me.points}</dd></div>
-            <div><dt>Place</dt><dd>{view.rank} of {view.people}</dd></div>
+            <div><dt>Place</dt><dd>{view.rank.toLocaleString("en-AU")} of {view.people.toLocaleString("en-AU")}</dd></div>
             {!enrolment.outcome && <div><dt>Reward</dt><dd>{me.onTrack ? `On track for: ${rewardText(challenge)}` : "Out of reach now, but points still count"}</dd></div>}
             {running && me.onTrack && <div><dt>This week</dt><dd>{me.graceLeft ? "One miss left" : "No misses left"}</dd></div>}
           </dl>

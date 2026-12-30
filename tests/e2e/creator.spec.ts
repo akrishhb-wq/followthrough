@@ -142,3 +142,21 @@ test("a challenge with one place fills up, and the next person can ask to hear a
   await expect(second.getByRole("button", { name: "Join for free" })).toBeVisible();
   await Promise.all([one.close(), two.close()]);
 });
+
+test("a long list of open challenges has pages", async ({ page }) => {
+  page.on("dialog", (d) => d.accept());
+  await signIn(page, `many-${Date.now()}@example.com`, "Uma");
+  for (let i = 0; i < 12; i++) {
+    await page.goto("/creator/new?template=mornings");
+    await page.getByRole("button", { name: "Publish challenge" }).click();
+    await expect(page).toHaveURL(/\/creator\/[0-9a-f-]{36}$/);
+  }
+  await check(page, "/");
+  const pages = page.getByRole("navigation", { name: "Open challenges pages" });
+  await expect(pages).toContainText(/^1 to 12 of \d+Next$/);
+  await pages.getByRole("link", { name: "Next" }).click();
+  await expect(page).toHaveURL(/\/\?page=2#open$/);
+  await expect(pages).toContainText(/^Previous13 to /);
+  await pages.getByRole("link", { name: "Previous" }).click();
+  await expect(pages).toContainText(/^1 to 12 of/);
+});
